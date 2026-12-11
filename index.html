@@ -1,0 +1,3012 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BEMHES 2027 — Sistema de Faturamento e Emissão de Pedidos</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter e JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            navy: {
+              850: '#102038',
+              900: '#0b172a',
+              950: '#070f1d',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+
+    /* Utilitários de impressão para o Layout Oficial NCH / VDA */
+    @media print {
+      @page {
+        size: A4 portrait;
+        margin: 8mm;
+      }
+      body {
+        background: #ffffff !important;
+        color: #000000 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      #print-area {
+        box-shadow: none !important;
+        border: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+      }
+      .official-sheet {
+        font-size: 9.5px !important;
+      }
+    }
+
+    /* Estilo fiel à planilha modelo Nº PEDIDO - NOME DO CLIENTE */
+    .official-sheet table {
+      border-collapse: collapse;
+      width: 100%;
+    }
+    .official-sheet td, .official-sheet th {
+      border: 1px solid #334155;
+      padding: 3px 5px;
+      line-height: 1.25;
+    }
+    .official-header-bar {
+      background-color: #1e3a5f;
+      color: #ffffff;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+    }
+    .official-sub-bar {
+      background-color: #e2e8f0;
+      color: #0f172a;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+    .official-label {
+      font-size: 9px;
+      font-weight: 700;
+      color: #475569;
+      text-transform: uppercase;
+      display: block;
+    }
+    .official-value {
+      font-size: 11px;
+      font-weight: 600;
+      color: #0f172a;
+    }
+
+    /* Scrollbar discreta */
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #e2e8f0;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #94a3b8;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- TOAST / MENSAGENS (Substitui alert/confirm) -->
+  <div id="toast-container" class="no-print fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-md"></div>
+
+  <!-- MODAL DE CONFIRMAÇÃO CUSTOMIZADO -->
+  <div id="confirm-modal" class="no-print hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-2xl border border-slate-200 max-w-md w-full p-6">
+      <div class="flex items-start gap-3">
+        <div class="w-10 h-10 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+          <i class="fa-solid fa-triangle-exclamation"></i>
+        </div>
+        <div>
+          <h3 id="confirm-title" class="text-base font-bold text-slate-900">Confirmar ação</h3>
+          <p id="confirm-message" class="text-sm text-slate-600 mt-1">Deseja prosseguir?</p>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 mt-6">
+        <button id="confirm-cancel-btn" class="px-4 py-2 rounded-lg text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 transition">Cancelar</button>
+        <button id="confirm-ok-btn" class="px-4 py-2 rounded-lg text-sm font-semibold text-white bg-blue-900 hover:bg-blue-800 transition">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CABEÇALHO CORPORATIVO -->
+  <header class="no-print bg-gradient-to-r from-navy-950 via-navy-900 to-slate-900 text-white shadow-lg border-b border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <!-- Marca & Título -->
+        <div class="flex items-center gap-3.5">
+          <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center shadow-md shrink-0 border border-emerald-400/30">
+            <span class="font-mono font-extrabold text-xl tracking-tighter text-white">B27</span>
+          </div>
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-white">
+                BEMHES REPRESENTAÇÃO
+              </h1>
+              <span class="text-xs font-mono font-semibold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                Portal de Pedidos &amp; Faturamento 2027
+              </span>
+            </div>
+            <p class="text-xs sm:text-sm text-slate-300 mt-0.5">
+              Representante: <strong class="text-white font-semibold">MARCOS CERON BENETON</strong>
+              <span class="mx-1.5 text-slate-500">|</span>
+              Cód: <span class="font-mono text-emerald-300 font-semibold">C83D</span>
+              <span class="hidden sm:inline mx-1.5 text-slate-500">|</span>
+              <span class="block sm:inline text-slate-400 text-xs mt-0.5 sm:mt-0">
+                <i class="fa-regular fa-envelope mr-1"></i>bemhesrepresentacao@gmail.com
+                <span class="mx-1.5">•</span>
+                <i class="fa-brands fa-whatsapp mr-1 text-emerald-400"></i>(43) 98842-8240
+              </span>
+            </p>
+          </div>
+        </div>
+
+        <!-- Status da Tabela & Sincronização -->
+        <div class="flex flex-wrap items-center gap-2.5 text-xs">
+          <div class="bg-slate-800/80 border border-slate-700 rounded-lg px-3 py-2 flex items-center gap-2">
+            <i class="fa-solid fa-scale-balanced text-emerald-400"></i>
+            <div>
+              <div class="text-slate-400 text-[10px] uppercase font-semibold">Tabela Vigente (01/04/2026)</div>
+              <div class="font-mono font-semibold text-slate-100">Mín. R$ 4.000 | Frete R$ 120 / Vicinal R$ 200</div>
+            </div>
+          </div>
+          <div id="sync-badge" class="bg-slate-800/80 border border-slate-700 rounded-lg px-3 py-2 flex items-center gap-2 cursor-pointer hover:border-slate-500 transition" onclick="switchTab('integracao')" title="Configurar Google Sheets">
+            <span id="sync-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+            <div>
+              <div class="text-slate-400 text-[10px] uppercase font-semibold">Google Sheets</div>
+              <div id="sync-status-text" class="font-semibold text-slate-200">Modo Local (Configurar)</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- NAVEGAÇÃO EM ABAS -->
+      <nav class="mt-4 pt-3 border-t border-slate-800 flex gap-1.5 overflow-x-auto pb-1" aria-label="Navegação Principal">
+        <button onclick="switchTab('novo-pedido')" id="tab-btn-novo-pedido" class="tab-btn active flex items-center gap-2 px-3.5 py-2.5 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition bg-blue-600 text-white shadow-sm">
+          <i class="fa-solid fa-file-circle-plus"></i>
+          <span>Novo Pedido</span>
+        </button>
+        <button onclick="switchTab('visualizacao')" id="tab-btn-visualizacao" class="tab-btn flex items-center gap-2 px-3.5 py-2.5 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition text-slate-300 hover:bg-slate-800 hover:text-white">
+          <i class="fa-solid fa-print"></i>
+          <span>Visualização / Impressão Oficial</span>
+        </button>
+        <button onclick="switchTab('historico')" id="tab-btn-historico" class="tab-btn flex items-center gap-2 px-3.5 py-2.5 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition text-slate-300 hover:bg-slate-800 hover:text-white">
+          <i class="fa-solid fa-clock-rotate-left"></i>
+          <span>Pedidos Emitidos &amp; Histórico</span>
+          <span id="badge-pedidos-count" class="ml-1 px-1.5 py-0.5 text-[10px] font-mono rounded-full bg-slate-700 text-slate-200">0</span>
+        </button>
+        <button onclick="switchTab('cadastros')" id="tab-btn-cadastros" class="tab-btn flex items-center gap-2 px-3.5 py-2.5 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition text-slate-300 hover:bg-slate-800 hover:text-white">
+          <i class="fa-solid fa-database"></i>
+          <span>Base de Clientes &amp; Produtos</span>
+        </button>
+        <button onclick="switchTab('integracao')" id="tab-btn-integracao" class="tab-btn flex items-center gap-2 px-3.5 py-2.5 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition text-slate-300 hover:bg-slate-800 hover:text-white">
+          <i class="fa-solid fa-cloud-arrow-up"></i>
+          <span>Integração Google Sheets</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- CONTEÚDO PRINCIPAL -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+    <!-- ===================================================================
+         ABA 1: NOVO PEDIDO (FORMULÁRIO COMPLETO)
+    ==================================================================== -->
+    <section id="tab-novo-pedido" class="tab-content space-y-6">
+      <!-- Barra de Ações Rápidas do Pedido -->
+      <div class="bg-white rounded-xl shadow-xs border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="px-2.5 py-1 rounded-md bg-blue-950 text-white font-mono text-xs font-bold" id="header-pedido-badge">PEDIDO #672</span>
+            <span class="px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 font-mono text-xs font-semibold" id="header-ano-fiscal">Ano Fiscal: Maio/2026 - Abril/2027</span>
+          </div>
+          <p class="text-xs text-slate-500 mt-1">Preencha os dados do cliente, condições comerciais e itens. Os impostos e fretes são calculados automaticamente.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="resetOrderForm(true)" class="px-3 py-2 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition flex items-center gap-1.5">
+            <i class="fa-solid fa-rotate-left"></i> Limpar / Novo
+          </button>
+          <button type="button" onclick="saveAndPreviewOrder()" class="px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-blue-900 hover:bg-blue-800 text-white shadow-xs transition flex items-center gap-1.5">
+            <i class="fa-solid fa-eye"></i> Visualizar Ficha Oficial
+          </button>
+          <button type="button" onclick="saveOrder(false)" class="px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition flex items-center gap-1.5">
+            <i class="fa-solid fa-floppy-disk"></i> Salvar Pedido
+          </button>
+        </div>
+      </div>
+
+      <!-- 1. DADOS GERAIS DO PEDIDO -->
+      <div class="bg-white rounded-xl shadow-xs border border-slate-200 overflow-hidden">
+        <div class="bg-slate-900 text-white px-5 py-3 flex items-center justify-between">
+          <h2 class="text-sm font-bold uppercase tracking-wider flex items-center gap-2">
+            <i class="fa-solid fa-file-invoice text-emerald-400"></i> 1. Identificação &amp; Condições do Pedido
+          </h2>
+          <span class="text-xs font-mono text-slate-300">Rep: C83D — MARCOS CERON BENETON</span>
+        </div>
+        <div class="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Nº do Pedido *</label>
+            <input type="number" id="ord-numero" value="672" oninput="syncHeaderBadges()" class="w-full font-mono font-bold text-slate-900 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-800 focus:border-blue-800 outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Data do Pedido *</label>
+            <input type="date" id="ord-data" onchange="updateFiscalYear()" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-800 outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Data de Faturamento</label>
+            <input type="date" id="ord-data-faturamento" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-800 outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Ordem de Compra (Cliente)</label>
+            <input type="text" id="ord-oc" placeholder="Ex: OC-4589 / Verbal" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-800 outline-none" />
+          </div>
+
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Tipo de Uso / Destinação *</label>
+            <select id="ord-tipo-uso" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium bg-white focus:ring-2 focus:ring-blue-800 outline-none">
+              <option value="USO E CONSUMO PRÓPRIO">USO E CONSUMO PRÓPRIO</option>
+              <option value="INDUSTRIALIZAÇÃO">INDUSTRIALIZAÇÃO</option>
+              <option value="COMERCIALIZAÇÃO">COMERCIALIZAÇÃO</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Prazo de Pagamento *</label>
+            <select id="ord-prazo" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium bg-white focus:ring-2 focus:ring-blue-800 outline-none">
+              <!-- Preenchido via JS -->
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Status do Pedido</label>
+            <select id="ord-status" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium bg-white focus:ring-2 focus:ring-blue-800 outline-none">
+              <option value="EMITIDO / ENVIADO">EMITIDO / ENVIADO</option>
+              <option value="RASCUNHO">RASCUNHO</option>
+              <option value="FATURADO">FATURADO</option>
+              <option value="CANCELADO">CANCELADO</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. SELEÇÃO DE CLIENTE & DADOS CADASTRAIS (FATURA) -->
+      <div class="bg-white rounded-xl shadow-xs border border-slate-200 overflow-hidden">
+        <div class="bg-slate-900 text-white px-5 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <h2 class="text-sm font-bold uppercase tracking-wider flex items-center gap-2">
+            <i class="fa-solid fa-building-user text-emerald-400"></i> 2. Cliente &amp; Endereço de Faturamento (Fatura)
+          </h2>
+          <div class="flex items-center gap-2">
+            <span class="text-xs text-slate-300">Auto-preencher cliente:</span>
+            <select id="client-selector" onchange="onSelectClient(this.value)" class="rounded-lg bg-slate-800 text-white border border-slate-600 px-3 py-1.5 text-xs font-medium focus:ring-2 focus:ring-emerald-400 outline-none max-w-xs sm:max-w-sm">
+              <option value="">-- Selecione um cliente cadastrado --</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="p-5 space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Cód. Cliente</label>
+              <input type="text" id="cli-codigo" placeholder="Ex: 78.280" class="w-full font-mono rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-800 outline-none" />
+            </div>
+            <div class="sm:col-span-2 lg:col-span-3">
+              <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Razão Social / Nome do Cliente *</label>
+              <input type="text" id="cli-nome" placeholder="Nome completo ou Razão Social" class="w-full font-semibold rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-800 outline-none" />
+            </div>
+            <div class="lg:col-span-2">
+              <label class="block text-xs font-bold text-slate-700 uppercase mb-1">CNPJ / CPF *</label>
+              <input type="text" id="cli-cnpj" placeholder="00.000.000/0000-00" class="w-full font-mono rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-800 outline-none" />
+            </div>
+
+            <div class="lg:col-span-2">
+              <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Inscrição Estadual (IE)</label>
+              <input type="text" id="cli-ie" placeholder="Ex: 90123456-78 ou ISENTO" class="w-full font-mono rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-800 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 uppercase mb-1">CADPRO (Prod. Rural)</label>
+              <input type="text" id="cli-cadpro" placeholder="Ex: 95007314-40" class="w-full font-mono rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-800 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Cód. Indústria</label>
+              <input type="text" id="cli-industria" placeholder="Ex: 111 - Agricultura" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-800 outline-none" />
+            </div>
+            <div class="bg-amber-50/80 border border-amber-200 rounded-lg px-3 py-2 flex flex-col justify-center">
+              <label class="block text-[11px] font-bold text-amber-900 uppercase mb-1">Isento ICMS / ST?</label>
+              <select id="cli-isento-icms" onchange="recalculateAll()" class="w-full rounded border border-amber-300 bg-white px-2 py-1 text-xs font-bold text-slate-900 outline-none">
+                <option value="NÃO">NÃO (Calcula ICMS-ST)</option>
+                <option value="SIM">SIM (Zera ICMS-ST)</option>
+              </select>
+            </div>
+            <div class="bg-blue-50/80 border border-blue-200 rounded-lg px-3 py-2 flex flex-col justify-center">
+              <label class="block text-[11px] font-bold text-blue-900 uppercase mb-1">Estrada Terra &gt; 5km?</label>
+              <select id="cli-estrada-terra" onchange="recalculateAll()" class="w-full rounded border border-blue-300 bg-white px-2 py-1 text-xs font-bold text-slate-900 outline-none">
+                <option value="NÃO">NÃO (Sem adicional)</option>
+                <option value="SIM">SIM (+ R$ 200,00 Frete)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Endereço de Fatura -->
+          <div class="pt-3 border-t border-slate-200">
+            <h3 class="text-xs font-bold text-slate-600 uppercase tracking-wider mb-3">Endereço de Faturamento (Fatura)</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+              <div class="sm:col-span-2 lg:col-span-3">
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Logradouro / Rua / Fazenda / Nº</label>
+                <input type="text" id="fat-endereco" oninput="syncMirrorAddresses()" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-800 outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Bairro / Distrito</label>
+                <input type="text" id="fat-bairro" oninput="syncMirrorAddresses()" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-800 outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Cidade / UF</label>
+                <input type="text" id="fat-cidade" placeholder="Ex: Mandaguari / PR" oninput="syncMirrorAddresses()" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-800 outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">CEP</label>
+                <input type="text" id="fat-cep" placeholder="00000-000" oninput="syncMirrorAddresses()" class="w-full font-mono rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-800 outline-none" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Endereços de Cobrança, Local de Entrega e Redespacho -->
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 pt-3 border-t border-slate-200">
+            <!-- Cobrança -->
+            <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-bold uppercase text-slate-800"><i class="fa-solid fa-money-check-dollar mr-1 text-blue-800"></i> Endereço de Cobrança</span>
+                <label class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 cursor-pointer">
+                  <input type="checkbox" id="chk-cobranca-mesmo" checked onchange="toggleMirrorSection('cobranca')" class="rounded text-blue-800" />
+                  Mesmo da Fatura
+                </label>
+              </div>
+              <div id="box-cobranca-fields" class="space-y-2 opacity-75">
+                <input type="text" id="cob-endereco" placeholder="Endereço de Cobrança" readonly class="w-full rounded border border-slate-300 bg-slate-100 px-2.5 py-1.5 text-xs" />
+                <div class="grid grid-cols-2 gap-2">
+                  <input type="text" id="cob-bairro" placeholder="Bairro" readonly class="w-full rounded border border-slate-300 bg-slate-100 px-2.5 py-1.5 text-xs" />
+                  <input type="text" id="cob-cidade" placeholder="Cidade / UF" readonly class="w-full rounded border border-slate-300 bg-slate-100 px-2.5 py-1.5 text-xs" />
+                </div>
+                <input type="text" id="cob-cep" placeholder="CEP" readonly class="w-full font-mono rounded border border-slate-300 bg-slate-100 px-2.5 py-1.5 text-xs" />
+              </div>
+            </div>
+
+            <!-- Local de Entrega -->
+            <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-bold uppercase text-slate-800"><i class="fa-solid fa-truck-ramp-box mr-1 text-emerald-700"></i> Local de Entrega</span>
+                <label class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 cursor-pointer">
+                  <input type="checkbox" id="chk-entrega-mesmo" checked onchange="toggleMirrorSection('entrega')" class="rounded text-blue-800" />
+                  Mesmo da Fatura
+                </label>
+              </div>
+              <div id="box-entrega-fields" class="space-y-2 opacity-75">
+                <input type="text" id="ent-endereco" placeholder="Local de Entrega / Fazenda / Rodovia" readonly class="w-full rounded border border-slate-300 bg-slate-100 px-2.5 py-1.5 text-xs" />
+                <div class="grid grid-cols-2 gap-2">
+                  <input type="text" id="ent-bairro" placeholder="Bairro / Zona Rural" readonly class="w-full rounded border border-slate-300 bg-slate-100 px-2.5 py-1.5 text-xs" />
+                  <input type="text" id="ent-cidade" placeholder="Cidade / UF" readonly class="w-full rounded border border-slate-300 bg-slate-100 px-2.5 py-1.5 text-xs" />
+                </div>
+                <input type="text" id="ent-cep" placeholder="CEP" readonly class="w-full font-mono rounded border border-slate-300 bg-slate-100 px-2.5 py-1.5 text-xs" />
+              </div>
+            </div>
+
+            <!-- Redespacho & Contato -->
+            <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200 space-y-2">
+              <span class="block text-xs font-bold uppercase text-slate-800"><i class="fa-solid fa-truck-fast mr-1 text-amber-600"></i> Redespacho &amp; Comprador</span>
+              <input type="text" id="ord-redespacho" placeholder="Transportadora / Redespacho (Opcional)" class="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs" />
+              <div class="grid grid-cols-2 gap-2">
+                <input type="text" id="cli-comprador" placeholder="Nome do Comprador" class="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs" />
+                <input type="text" id="cli-telefone" placeholder="Telefone / WhatsApp" class="w-full font-mono rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs" />
+              </div>
+              <input type="email" id="cli-email" placeholder="E-mail para NFe / Boleto" class="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. ITENS DO PEDIDO -->
+      <div class="bg-white rounded-xl shadow-xs border border-slate-200 overflow-hidden">
+        <div class="bg-slate-900 text-white px-5 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <h2 class="text-sm font-bold uppercase tracking-wider flex items-center gap-2">
+            <i class="fa-solid fa-boxes-stacked text-emerald-400"></i> 3. Produtos &amp; Cálculo Tributário
+          </h2>
+          <button type="button" onclick="addOrderItemRow()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition flex items-center gap-1.5 self-start sm:self-auto">
+            <i class="fa-solid fa-plus"></i> Adicionar Item
+          </button>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse min-w-[980px]">
+            <thead>
+              <tr class="bg-slate-100 border-b border-slate-200 text-[11px] font-bold text-slate-600 uppercase">
+                <th class="py-2.5 px-3 w-10 text-center">#</th>
+                <th class="py-2.5 px-3 min-w-[260px]">Produto (Código - Descrição)</th>
+                <th class="py-2.5 px-2 w-28">Embalagem</th>
+                <th class="py-2.5 px-2 w-20 text-center">Qtde Emb.</th>
+                <th class="py-2.5 px-2 w-24 text-right">Qtde Total</th>
+                <th class="py-2.5 px-2 w-32">Tabela Preço</th>
+                <th class="py-2.5 px-2 w-28 text-right">Vlr. Unitário</th>
+                <th class="py-2.5 px-2 w-20 text-right">IPI %</th>
+                <th class="py-2.5 px-2 w-24 text-right">ICMS/ST %</th>
+                <th class="py-2.5 px-3 w-32 text-right">Subtotal</th>
+                <th class="py-2.5 px-2 w-10 text-center"></th>
+              </tr>
+            </thead>
+            <tbody id="order-items-tbody" class="divide-y divide-slate-200 text-xs">
+              <!-- Linhas geradas via JS -->
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Rodapé da Tabela de Itens: Observações + Resumo Financeiro -->
+        <div class="p-5 bg-slate-50 border-t border-slate-200 grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <!-- Observações e Regras -->
+          <div class="lg:col-span-7 space-y-4">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Observações do Pedido (Impressas na Ficha)</label>
+              <textarea id="ord-observacoes" rows="3" placeholder="Ex: Entregar em horário comercial. Comunicar comprador antes da descarga. NF-e enviar para..." class="w-full rounded-lg border border-slate-300 bg-white p-3 text-sm focus:ring-2 focus:ring-blue-800 outline-none"></textarea>
+            </div>
+
+            <!-- Controles Manuais de Frete e ST -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-white p-3.5 rounded-xl border border-slate-200">
+              <div>
+                <div class="flex items-center justify-between mb-1">
+                  <label class="text-[11px] font-bold text-slate-700 uppercase">Frete Pedido (&lt; R$ 4k)</label>
+                  <label class="text-[10px] text-blue-700 font-semibold cursor-pointer">
+                    <input type="checkbox" id="chk-frete-manual" onchange="recalculateAll()" /> Manual
+                  </label>
+                </div>
+                <input type="number" step="0.01" id="ord-frete-minimo" value="0.00" oninput="recalculateAll()" class="w-full font-mono text-xs font-semibold rounded border border-slate-300 px-2.5 py-1.5 bg-slate-50" />
+              </div>
+
+              <div>
+                <div class="flex items-center justify-between mb-1">
+                  <label class="text-[11px] font-bold text-slate-700 uppercase">Adic. Estrada Terra</label>
+                  <span class="text-[10px] font-mono text-slate-500">R$ 200,00</span>
+                </div>
+                <input type="number" step="0.01" id="ord-frete-vicinal" value="0.00" oninput="recalculateAll()" class="w-full font-mono text-xs font-semibold rounded border border-slate-300 px-2.5 py-1.5 bg-slate-50" />
+              </div>
+
+              <div>
+                <div class="flex items-center justify-between mb-1">
+                  <label class="text-[11px] font-bold text-slate-700 uppercase">Ajuste ICMS-ST (R$)</label>
+                  <label class="text-[10px] text-blue-700 font-semibold cursor-pointer">
+                    <input type="checkbox" id="chk-st-manual" onchange="recalculateAll()" /> Manual
+                  </label>
+                </div>
+                <input type="number" step="0.01" id="ord-st-manual-val" value="0.00" oninput="recalculateAll()" class="w-full font-mono text-xs font-semibold rounded border border-slate-300 px-2.5 py-1.5 bg-slate-50" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Painel de Totais -->
+          <div class="lg:col-span-5 bg-white rounded-xl border border-slate-300 shadow-xs p-4 flex flex-col justify-between">
+            <div class="space-y-2 text-sm">
+              <div class="flex justify-between items-center text-slate-600">
+                <span>Subtotal dos Produtos:</span>
+                <span id="sum-subtotal" class="font-mono font-bold text-slate-900">R$ 0,00</span>
+              </div>
+              <div class="flex justify-between items-center text-slate-600">
+                <span>Total IPI:</span>
+                <span id="sum-ipi" class="font-mono font-semibold text-slate-800">R$ 0,00</span>
+              </div>
+              <div class="flex justify-between items-center text-slate-600">
+                <span>
+                  ICMS / Subst. Tributária:
+                  <span id="badge-st-status" class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-slate-100 font-bold text-slate-700">Tributado</span>
+                </span>
+                <span id="sum-st" class="font-mono font-semibold text-slate-800">R$ 0,00</span>
+              </div>
+              <div class="flex justify-between items-center text-slate-600">
+                <span>
+                  Frete Total:
+                  <span id="badge-frete-info" class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-amber-100 font-bold text-amber-800">Abaixo Mín.</span>
+                </span>
+                <span id="sum-frete" class="font-mono font-semibold text-slate-800">R$ 0,00</span>
+              </div>
+            </div>
+
+            <div class="mt-4 pt-3 border-t-2 border-slate-900 flex justify-between items-center">
+              <div>
+                <span class="block text-xs font-extrabold uppercase text-slate-500">Total Geral da Nota</span>
+                <span id="sum-itens-qtd" class="text-[11px] text-slate-500">0 itens adicionados</span>
+              </div>
+              <span id="sum-total-nota" class="font-mono text-2xl font-extrabold text-emerald-700">R$ 0,00</span>
+            </div>
+
+            <!-- Botões de Ação Final -->
+            <div class="mt-4 pt-3 border-t border-slate-200 grid grid-cols-2 gap-2">
+              <button type="button" onclick="saveAndPreviewOrder()" class="col-span-2 py-2.5 px-4 rounded-lg bg-blue-900 hover:bg-blue-800 text-white font-bold text-xs sm:text-sm transition flex items-center justify-center gap-2 shadow-xs">
+                <i class="fa-solid fa-file-pdf"></i> Gerar Ficha Oficial &amp; Imprimir
+              </button>
+              <button type="button" onclick="shareWhatsApp()" class="py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs transition flex items-center justify-center gap-1.5">
+                <i class="fa-brands fa-whatsapp text-sm"></i> WhatsApp
+              </button>
+              <button type="button" onclick="shareEmail()" class="py-2 px-3 rounded-lg bg-slate-700 hover:bg-slate-800 text-white font-semibold text-xs transition flex items-center justify-center gap-1.5">
+                <i class="fa-regular fa-envelope"></i> E-mail
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         ABA 2: VISUALIZAÇÃO / IMPRESSÃO OFICIAL (LAYOUT NCH / VDA)
+    ==================================================================== -->
+    <section id="tab-visualizacao" class="tab-content hidden space-y-4">
+      <!-- Barra de Ferramentas da Visualização -->
+      <div class="no-print bg-white rounded-xl shadow-xs border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <i class="fa-solid fa-file-lines text-blue-900"></i>
+            Espelho Oficial do Pedido (<span id="preview-filename-title" class="font-mono text-blue-900">672 - CLIENTE</span>)
+          </h2>
+          <p class="text-xs text-slate-500">Layout idêntico à planilha modelo <code class="bg-slate-100 px-1 rounded">Nº PEDIDO - NOME DO CLIENTE</code> pronto para impressão A4 ou PDF.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="switchTab('novo-pedido')" class="px-3 py-2 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+            <i class="fa-solid fa-pen-to-square mr-1"></i> Editar Pedido
+          </button>
+          <button type="button" onclick="exportCurrentOrderCSV()" class="px-3 py-2 rounded-lg text-xs font-semibold bg-teal-700 hover:bg-teal-800 text-white transition">
+            <i class="fa-solid fa-file-excel mr-1"></i> Exportar CSV (Planilha 2027)
+          </button>
+          <button type="button" onclick="sendToGoogleSheets()" class="px-3 py-2 rounded-lg text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white transition">
+            <i class="fa-solid fa-cloud-arrow-up mr-1"></i> Enviar p/ Google Sheets
+          </button>
+          <button type="button" onclick="window.print()" class="px-4 py-2 rounded-lg text-xs sm:text-sm font-bold bg-blue-900 hover:bg-blue-800 text-white shadow-sm transition flex items-center gap-1.5">
+            <i class="fa-solid fa-print"></i> Imprimir / Salvar PDF
+          </button>
+        </div>
+      </div>
+
+      <!-- DOCUMENTO OFICIAL A4 (ESPELHO DA PLANILHA) -->
+      <div id="print-area" class="bg-white shadow-md border border-slate-300 rounded-lg p-4 sm:p-6 max-w-[210mm] mx-auto overflow-x-auto">
+        <div id="official-document-container" class="official-sheet min-w-[720px] text-slate-900">
+          <!-- Renderizado dinamicamente via renderOfficialDocument() -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         ABA 3: PEDIDOS EMITIDOS & HISTÓRICO
+    ==================================================================== -->
+    <section id="tab-historico" class="tab-content hidden space-y-4">
+      <div class="bg-white rounded-xl shadow-xs border border-slate-200 p-5">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-4 border-b border-slate-200">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">Histórico de Pedidos Emitidos — Faturamento 2027</h2>
+            <p class="text-xs text-slate-500">Consulte, reabra para edição, imprima a ficha oficial ou exporte em formato compatível com <code class="bg-slate-100 px-1 rounded">FATURAMENTO BEMHES - 2027</code>.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="exportAllOrdersCSV()" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-emerald-700 hover:bg-emerald-800 text-white transition flex items-center gap-1.5">
+              <i class="fa-solid fa-file-csv"></i> Exportar Todos (Excel / CSV)
+            </button>
+          </div>
+        </div>
+
+        <!-- Filtros -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 my-4">
+          <div class="sm:col-span-2 relative">
+            <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+            <input type="text" id="hist-search" oninput="renderHistoryTable()" placeholder="Buscar por Nº Pedido, Cliente, CNPJ ou Cidade..." class="w-full pl-8 pr-3 py-2 rounded-lg border border-slate-300 text-xs sm:text-sm outline-none focus:ring-2 focus:ring-blue-800" />
+          </div>
+          <div>
+            <select id="hist-status-filter" onchange="renderHistoryTable()" class="w-full py-2 px-3 rounded-lg border border-slate-300 text-xs sm:text-sm bg-white outline-none focus:ring-2 focus:ring-blue-800">
+              <option value="">Todos os Status</option>
+              <option value="EMITIDO / ENVIADO">EMITIDO / ENVIADO</option>
+              <option value="RASCUNHO">RASCUNHO</option>
+              <option value="FATURADO">FATURADO</option>
+              <option value="CANCELADO">CANCELADO</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Tabela de Histórico -->
+        <div class="overflow-x-auto border border-slate-200 rounded-lg">
+          <table class="w-full text-left border-collapse min-w-[780px]">
+            <thead>
+              <tr class="bg-slate-100 border-b border-slate-200 text-[11px] font-bold text-slate-600 uppercase">
+                <th class="py-2.5 px-3">Nº Pedido</th>
+                <th class="py-2.5 px-3">Data</th>
+                <th class="py-2.5 px-3">Cliente</th>
+                <th class="py-2.5 px-3">Cidade / UF</th>
+                <th class="py-2.5 px-3">Prazo</th>
+                <th class="py-2.5 px-3">Status</th>
+                <th class="py-2.5 px-3 text-right">Total Nota</th>
+                <th class="py-2.5 px-3 text-center">Ações</th>
+              </tr>
+            </thead>
+            <tbody id="history-tbody" class="divide-y divide-slate-200 text-xs">
+              <!-- Preenchido via JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         ABA 4: BASE DE CLIENTES & PRODUTOS (CONSULTA & CADASTRO)
+    ==================================================================== -->
+    <section id="tab-cadastros" class="tab-content hidden space-y-6">
+      <!-- Sub-navegação Clientes / Produtos / Categorias Impostos -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- CLIENTES -->
+        <div class="bg-white rounded-xl shadow-xs border border-slate-200 p-5 flex flex-col">
+          <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-200">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900 uppercase">Clientes Cadastrados (<span id="count-clientes">0</span>)</h3>
+              <p class="text-xs text-slate-500">Base extraída de <code class="bg-slate-100 px-1 rounded">CLIENTES BEMHES 2027</code></p>
+            </div>
+            <button type="button" onclick="toggleQuickClientForm()" class="px-3 py-1.5 rounded-lg bg-blue-900 hover:bg-blue-800 text-white text-xs font-bold">
+              <i class="fa-solid fa-user-plus mr-1"></i> Novo Cliente
+            </button>
+          </div>
+
+          <!-- Formulário Rápido de Novo Cliente -->
+          <div id="quick-client-form" class="hidden my-3 p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-2.5 text-xs">
+            <div class="font-bold text-slate-800 uppercase">Cadastrar Novo Cliente na Base Local</div>
+            <div class="grid grid-cols-2 gap-2">
+              <input type="text" id="new-cli-cod" placeholder="Cód. Cliente (Ex: 205.100)" class="rounded border border-slate-300 px-2.5 py-1.5 bg-white font-mono" />
+              <input type="text" id="new-cli-cnpj" placeholder="CNPJ / CPF" class="rounded border border-slate-300 px-2.5 py-1.5 bg-white font-mono" />
+              <input type="text" id="new-cli-nome" placeholder="Razão Social / Nome *" class="col-span-2 rounded border border-slate-300 px-2.5 py-1.5 bg-white font-semibold" />
+              <input type="text" id="new-cli-ie" placeholder="Inscrição Estadual" class="rounded border border-slate-300 px-2.5 py-1.5 bg-white font-mono" />
+              <input type="text" id="new-cli-cadpro" placeholder="CADPRO (opcional)" class="rounded border border-slate-300 px-2.5 py-1.5 bg-white font-mono" />
+              <input type="text" id="new-cli-ind" placeholder="Cód. Indústria (Ex: 111 - Agricultura)" class="rounded border border-slate-300 px-2.5 py-1.5 bg-white" />
+              <select id="new-cli-isento" class="rounded border border-slate-300 px-2.5 py-1.5 bg-white font-semibold">
+                <option value="NÃO">Isento ICMS: NÃO</option>
+                <option value="SIM">Isento ICMS: SIM</option>
+              </select>
+              <input type="text" id="new-cli-end" placeholder="Endereço Fatura" class="col-span-2 rounded border border-slate-300 px-2.5 py-1.5 bg-white" />
+              <input type="text" id="new-cli-bairro" placeholder="Bairro" class="rounded border border-slate-300 px-2.5 py-1.5 bg-white" />
+              <input type="text" id="new-cli-cidade" placeholder="Cidade / UF" class="rounded border border-slate-300 px-2.5 py-1.5 bg-white" />
+              <input type="text" id="new-cli-cep" placeholder="CEP" class="rounded border border-slate-300 px-2.5 py-1.5 bg-white font-mono" />
+              <input type="text" id="new-cli-comp" placeholder="Comprador / Contato" class="rounded border border-slate-300 px-2.5 py-1.5 bg-white" />
+            </div>
+            <div class="flex justify-end gap-2 pt-1">
+              <button type="button" onclick="toggleQuickClientForm()" class="px-3 py-1.5 rounded bg-slate-200 text-slate-700 font-semibold">Cancelar</button>
+              <button type="button" onclick="saveNewClient()" class="px-3 py-1.5 rounded bg-emerald-600 text-white font-bold">Salvar Cliente</button>
+            </div>
+          </div>
+
+          <input type="text" id="search-base-clientes" oninput="renderBaseLists()" placeholder="Filtrar clientes por nome, código, CNPJ ou cidade..." class="my-3 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-blue-800" />
+
+          <div id="base-clientes-list" class="space-y-2 max-h-[480px] overflow-y-auto pr-1">
+            <!-- Renderizado via JS -->
+          </div>
+        </div>
+
+        <!-- PRODUTOS -->
+        <div class="bg-white rounded-xl shadow-xs border border-slate-200 p-5 flex flex-col">
+          <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-200">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900 uppercase">Catálogo de Produtos (<span id="count-produtos">0</span>)</h3>
+              <p class="text-xs text-slate-500">Base extraída de <code class="bg-slate-100 px-1 rounded">LISTA DE PRODUTOS PREÇO BEMHES 2027</code></p>
+            </div>
+            <button type="button" onclick="toggleQuickProductForm()" class="px-3 py-1.5 rounded-lg bg-blue-900 hover:bg-blue-800 text-white text-xs font-bold">
+              <i class="fa-solid fa-box-open mr-1"></i> Novo Produto
+            </button>
+          </div>
+
+          <!-- Formulário Rápido de Novo Produto -->
+          <div id="quick-product-form" class="hidden my-3 p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-2.5 text-xs">
+            <div class="font-bold text-slate-800 uppercase">Adicionar Produto ao Catálogo</div>
+            <div class="grid grid-cols-2 gap-2">
+              <input type="text" id="new-prod-cod" placeholder="Código (Ex: 4401) *" class="rounded border border-slate-300 px-2.5 py-1.5 bg-white font-mono" />
+              <input type="text" id="new-prod-ncm" placeholder="NCM (Ex: 2710.19.32)" class="rounded border border-slate-300 px-2.5 py-1.5 bg-white font-mono" />
+              <input type="text" id="new-prod-nome" placeholder="Nome do Produto *" class="col-span-2 rounded border border-slate-300 px-2.5 py-1.5 bg-white font-semibold" />
+              <input type="text" id="new-prod-emb" placeholder="Embalagens (sep. vírgula: 20, 50, 200)" class="col-span-2 rounded border border-slate-300 px-2.5 py-1.5 bg-white" />
+              <input type="text" id="new-prod-precos" placeholder="Preços 1 a 6 (sep. vírgula: 85.19, 83.08, 77.79)" class="col-span-2 rounded border border-slate-300 px-2.5 py-1.5 bg-white font-mono" />
+              <select id="new-prod-cat" class="col-span-2 rounded border border-slate-300 px-2.5 py-1.5 bg-white">
+                <!-- Preenchido com Categorias 1 a 11 -->
+              </select>
+            </div>
+            <div class="flex justify-end gap-2 pt-1">
+              <button type="button" onclick="toggleQuickProductForm()" class="px-3 py-1.5 rounded bg-slate-200 text-slate-700 font-semibold">Cancelar</button>
+              <button type="button" onclick="saveNewProduct()" class="px-3 py-1.5 rounded bg-emerald-600 text-white font-bold">Salvar Produto</button>
+            </div>
+          </div>
+
+          <input type="text" id="search-base-produtos" oninput="renderBaseLists()" placeholder="Filtrar produtos por código ou descrição..." class="my-3 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-blue-800" />
+
+          <div id="base-produtos-list" class="space-y-2 max-h-[480px] overflow-y-auto pr-1">
+            <!-- Renderizado via JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Tabela de Referência das 11 Categorias de Impostos -->
+      <div class="bg-white rounded-xl shadow-xs border border-slate-200 p-5">
+        <h3 class="text-sm font-bold text-slate-900 uppercase mb-3">Tabela Oficial de Categorias Tributárias (Categorias 1 a 11)</h3>
+        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5 text-xs" id="tax-categories-grid">
+          <!-- Renderizado via JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         ABA 5: INTEGRAÇÃO GOOGLE SHEETS / APPS SCRIPT
+    ==================================================================== -->
+    <section id="tab-integracao" class="tab-content hidden space-y-6">
+      <div class="bg-white rounded-xl shadow-xs border border-slate-200 p-6 space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-slate-200">
+          <div>
+            <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+              <i class="fa-brands fa-google-drive text-emerald-600 text-lg"></i>
+              Conexão Direta com Google Sheets (Bemhes 2027)
+            </h2>
+            <p class="text-xs text-slate-600 mt-1">
+              Conecte este portal diretamente às planilhas <code class="bg-slate-100 px-1 rounded">FATURAMENTO BEMHES - 2027</code>, <code class="bg-slate-100 px-1 rounded">CLIENTES BEMHES 2027</code> e <code class="bg-slate-100 px-1 rounded">LISTA DE PRODUTOS PREÇO BEMHES 2027</code> usando Google Apps Script.
+            </p>
+          </div>
+        </div>
+
+        <!-- Campo URL Web App -->
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+          <label class="block text-xs font-bold text-slate-800 uppercase">URL do Aplicativo da Web (Google Apps Script)</label>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input type="url" id="gas-webapp-url" placeholder="https://script.google.com/macros/s/AKfycb.../exec" class="flex-1 font-mono text-xs rounded-lg border border-slate-300 bg-white px-3 py-2.5 outline-none focus:ring-2 focus:ring-blue-800" />
+            <button type="button" onclick="saveGasUrl()" class="px-4 py-2.5 rounded-lg bg-blue-900 hover:bg-blue-800 text-white text-xs font-bold transition">
+              Salvar URL
+            </button>
+            <button type="button" onclick="syncFromGoogleSheets()" class="px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center gap-1.5">
+              <i class="fa-solid fa-rotate"></i> Sincronizar Bases (GET)
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-500">
+            Ao salvar a URL, o botão <strong>"Enviar p/ Google Sheets"</strong> gravará automaticamente o cabeçalho e os itens nas abas <code class="bg-white px-1 border rounded">PEDIDO CABEÇALHO</code> e <code class="bg-white px-1 border rounded">PEDIDO PRODUTOS</code>.
+          </p>
+        </div>
+
+        <!-- Instruções Passo a Passo + Código Apps Script -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold uppercase text-slate-800">Código Pronto para Google Apps Script (Extensões &gt; Apps Script)</h3>
+            <button type="button" onclick="copyAppsScriptCode()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold flex items-center gap-1.5">
+              <i class="fa-regular fa-copy"></i> Copiar Código Script
+            </button>
+          </div>
+          <pre id="gas-code-block" class="bg-slate-900 text-emerald-300 font-mono text-xs p-4 rounded-xl overflow-x-auto leading-relaxed">/**
+ * BEMHES 2027 - Conector Google Apps Script
+ * Cole este código em: Planilha FATURAMENTO BEMHES - 2027 > Extensões > Apps Script
+ * Implante como: App da Web > Executar como: Eu > Quem tem acesso: Qualquer pessoa
+ */
+function doPost(e) {
+  try {
+    var data = JSON.parse(e.postData.contents);
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var sheetCab = ss.getSheetByName('PEDIDO CABEÇALHO') || ss.insertSheet('PEDIDO CABEÇALHO');
+    var sheetProd = ss.getSheetByName('PEDIDO PRODUTOS') || ss.insertSheet('PEDIDO PRODUTOS');
+
+    // Grava Cabeçalho do Pedido
+    sheetCab.appendRow([
+      data.numeroPedido,
+      data.dataPedido,
+      data.dataFaturamento,
+      data.anoFiscal,
+      data.codigoCliente,
+      data.nomeCliente,
+      data.cnpj,
+      data.ie,
+      data.cadpro,
+      data.isentoIcms,
+      data.tipoUso,
+      data.ordemCompra,
+      data.prazoPagamento,
+      data.subtotal,
+      data.totalIpi,
+      data.totalSt,
+      data.totalFrete,
+      data.totalNota,
+      data.status,
+      data.observacoes
+    ]);
+
+    // Grava Itens do Pedido
+    (data.itens || []).forEach(function(item) {
+      sheetProd.appendRow([
+        data.numeroPedido,
+        data.dataPedido,
+        data.codigoCliente,
+        data.nomeCliente,
+        item.codigo,
+        item.descricao,
+        item.embalagem,
+        item.qtdEmbalagens,
+        item.qtdTotal,
+        item.valorUnitario,
+        item.ipiPercent,
+        item.icmsPercent,
+        item.subtotal
+      ]);
+    });
+
+    return ContentService.createTextOutput(JSON.stringify({ status: 'ok', pedido: data.numeroPedido }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ status: 'error', message: err.toString() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+function doGet(e) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheetPedidos = ss.getSheetByName('PEDIDO CABEÇALHO');
+  var rows = sheetPedidos ? sheetPedidos.getDataRange().getValues() : [];
+  return ContentService.createTextOutput(JSON.stringify({ status: 'ok', totalPedidosPlanilha: Math.max(0, rows.length - 1) }))
+    .setMimeType(ContentService.MimeType.JSON);
+}</pre>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- RODAPÉ -->
+  <footer class="no-print bg-white border-t border-slate-200 py-4 px-4 sm:px-6 lg:px-8 mt-auto">
+    <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      <div>
+        <strong>BEMHES REPRESENTAÇÃO</strong> — Sistema de Faturamento &amp; Pedidos 2027 • Rep. C83D (Marcos Ceron Beneton)
+      </div>
+      <div class="font-mono">
+        Regras Vigentes: 01/04/2026 (Tabela 2) • Armazenamento Local Ativo
+      </div>
+    </div>
+  </footer>
+
+  <!-- =====================================================================
+       LÓGICA JAVASCRIPT COMPLETA & DADOS REAIS BEMHES 2027
+  ====================================================================== -->
+  <script>
+    // ---------------------------------------------------------------------
+    // 1. DADOS REAIS PRÉ-CARREGADOS (REGRAS, IMPOSTOS, CLIENTES, PRODUTOS)
+    // ---------------------------------------------------------------------
+
+    const TAX_CATEGORIES = [
+      { id: 1,  ipi: 0.00, icms: 24.2236, label: 'Cat 1 — IPI 0,00% | ICMS 24,2236%' },
+      { id: 2,  ipi: 5.20, icms: 24.2236, label: 'Cat 2 — IPI 5,20% | ICMS 24,2236%' },
+      { id: 3,  ipi: 9.75, icms: 24.2236, label: 'Cat 3 — IPI 9,75% | ICMS 24,2236%' },
+      { id: 4,  ipi: 3.25, icms: 19.2547, label: 'Cat 4 — IPI 3,25% | ICMS 19,2547%' },
+      { id: 5,  ipi: 3.25, icms: 9.3168,  label: 'Cat 5 — IPI 3,25% | ICMS 9,3168%' },
+      { id: 6,  ipi: 3.25, icms: 9.3168,  label: 'Cat 6 — IPI 3,25% | ICMS 9,3168%' },
+      { id: 7,  ipi: 0.00, icms: 0.00,    label: 'Cat 7 — IPI 0,00% | ICMS 0,00%' },
+      { id: 8,  ipi: 3.25, icms: 0.00,    label: 'Cat 8 — IPI 3,25% | ICMS 0,00%' },
+      { id: 9,  ipi: 5.20, icms: 0.00,    label: 'Cat 9 — IPI 5,20% | ICMS 0,00%' },
+      { id: 10, ipi: 6.50, icms: 0.00,    label: 'Cat 10 — IPI 6,50% | ICMS 0,00%' },
+      { id: 11, ipi: 9.75, icms: 0.00,    label: 'Cat 11 — IPI 9,75% | ICMS 0,00%' }
+    ];
+
+    const PRAZOS_PAGAMENTO = [
+      'À vista',
+      '10 dias',
+      '10/20/30 dias',
+      '14/28 dias',
+      '15/20 dias',
+      '15/30/45 dias',
+      '15/30/45/60 dias',
+      '20 dias',
+      '20/40 dias',
+      '20/40/60 dias',
+      '25/35/45 dias',
+      '28 dias',
+      '28/35 dias',
+      '28/42 DIAS',
+      '28/35/42/49/56 dias',
+      '30 dias',
+      '30/60 dias',
+      '30/60/90 dias'
+    ];
+
+    const DEFAULT_PRODUCTS = [
+      {
+        codigo: '4401',
+        nome: 'PREMALUBE #2',
+        ncm: '2710.19.32',
+        unidade: 'KG',
+        embalagens: [
+          { label: '20 kgs', fator: 20 },
+          { label: '181 kgs', fator: 181 },
+          { label: '48 Cartuchos', fator: 48 }
+        ],
+        precos: [89.90, 85.40, 81.10, 77.05, 73.20, 69.50],
+        ipi: 5.20,
+        icms: 24.2236,
+        categoria: 2
+      },
+      {
+        codigo: '4422',
+        nome: 'PREMALUBE XTREME #2',
+        ncm: '2710.19.32',
+        unidade: 'KG',
+        embalagens: [
+          { label: '20 kgs', fator: 20 }
+        ],
+        precos: [108.50, 103.10, 97.90, 93.00, 88.35, 83.90],
+        ipi: 5.20,
+        icms: 24.2236,
+        categoria: 2
+      },
+      {
+        codigo: '4433',
+        nome: 'PREMALUBE XTREME FG #2',
+        ncm: '2710.19.32',
+        unidade: 'KG',
+        embalagens: [
+          { label: '20 kgs', fator: 20 }
+        ],
+        precos: [124.00, 117.80, 111.90, 106.30, 101.00, 95.95],
+        ipi: 5.20,
+        icms: 24.2236,
+        categoria: 2
+      },
+      {
+        codigo: '4488',
+        nome: 'PREMALUBE #1',
+        ncm: '2710.19.32',
+        unidade: 'KG',
+        embalagens: [
+          { label: '20 kgs', fator: 20 }
+        ],
+        precos: [89.90, 85.40, 81.10, 77.05, 73.20, 69.50],
+        ipi: 5.20,
+        icms: 24.2236,
+        categoria: 2
+      },
+      {
+        codigo: '4960',
+        nome: 'DIESEL MATE',
+        ncm: '3811.90.90',
+        unidade: 'LT',
+        embalagens: [
+          { label: '20 lts', fator: 20 },
+          { label: '50 lts', fator: 50 },
+          { label: '200 lts', fator: 200 }
+        ],
+        precos: [168.00, 159.60, 151.60, 144.00, 136.80, 129.95],
+        ipi: 5.20,
+        icms: 0.00,
+        categoria: 9
+      },
+      {
+        codigo: '4966',
+        nome: 'BIODIESEL - MATE ALL SEASONS',
+        ncm: '3811.90.90',
+        unidade: 'LT',
+        embalagens: [
+          { label: '12X1 lts', fator: 12 },
+          { label: '20 lts', fator: 20 },
+          { label: '50 lts', fator: 50 },
+          { label: '200 lts', fator: 200 }
+        ],
+        precos: [264.00, 240.00, 218.00, 198.00, 180.00],
+        ipi: 5.20,
+        icms: 0.00,
+        categoria: 9
+      },
+      {
+        codigo: '4380',
+        nome: 'GRRR',
+        ncm: '3402.90.39',
+        unidade: 'LT',
+        embalagens: [
+          { label: '20 lts', fator: 20 }
+        ],
+        precos: [74.50, 70.80, 67.25, 63.90, 60.70, 57.65],
+        ipi: 3.25,
+        icms: 9.3168,
+        categoria: 5
+      },
+      {
+        codigo: '1169',
+        nome: 'CERTOP 80W90',
+        ncm: '2710.19.32',
+        unidade: 'LT',
+        embalagens: [
+          { label: '20 lts', fator: 20 }
+        ],
+        precos: [68.90, 65.45, 62.20, 59.10, 56.15, 53.35],
+        ipi: 0.00,
+        icms: 24.2236,
+        categoria: 1
+      },
+      {
+        codigo: '1167',
+        nome: 'HOC XTREME ISO 68',
+        ncm: '2710.19.32',
+        unidade: 'LT',
+        embalagens: [
+          { label: '20 lts', fator: 20 }
+        ],
+        precos: [62.40, 59.30, 56.35, 53.50, 50.80, 48.25],
+        ipi: 0.00,
+        icms: 24.2236,
+        categoria: 1
+      },
+      {
+        codigo: '1198',
+        nome: 'OIL-ALL XTREME',
+        ncm: '2710.19.32',
+        unidade: 'LT',
+        embalagens: [
+          { label: '20 lts', fator: 20 }
+        ],
+        precos: [79.80, 75.80, 72.00, 68.40, 65.00, 61.75],
+        ipi: 0.00,
+        icms: 24.2236,
+        categoria: 1
+      },
+      {
+        codigo: '1163',
+        nome: 'SPECTRA XTREME CK-4 15W40',
+        ncm: '2710.19.32',
+        unidade: 'LT',
+        embalagens: [
+          { label: '20 lts', fator: 20 }
+        ],
+        precos: [74.90, 71.15, 67.60, 64.20, 61.00, 57.95],
+        ipi: 0.00,
+        icms: 24.2236,
+        categoria: 1
+      },
+      {
+        codigo: '4980',
+        nome: 'ACCEL',
+        ncm: '3824.99.89',
+        unidade: 'LT',
+        embalagens: [
+          { label: '20 lts', fator: 20 },
+          { label: '30 lts', fator: 30 },
+          { label: '50 lts', fator: 50 },
+          { label: '100 lts', fator: 100 },
+          { label: '200 lts', fator: 200 },
+          { label: '1000 lts', fator: 1000 }
+        ],
+        precos: [72.01, 65.78, 64.29, 61.33, 51.44],
+        ipi: 3.25,
+        icms: 0.00,
+        categoria: 8
+      },
+      {
+        codigo: '6145',
+        nome: 'ACCEL AEROSSOL N',
+        ncm: '3824.99.89',
+        unidade: 'CX',
+        embalagens: [
+          { label: '12 frascos', fator: 1 }
+        ],
+        precos: [803.00, 735.00, 668.00],
+        ipi: 3.25,
+        icms: 0.00,
+        categoria: 8
+      },
+      {
+        codigo: '6006',
+        nome: 'BOLT-OFF PLUS AEROSSOL',
+        ncm: '3403.19.00',
+        unidade: 'CX',
+        embalagens: [
+          { label: '12 frascos', fator: 1 }
+        ],
+        precos: [768.00, 712.00, 658.00, 610.00],
+        ipi: 9.75,
+        icms: 24.2236,
+        categoria: 3
+      },
+      {
+        codigo: '4810',
+        nome: 'AMBASSADOR',
+        ncm: '3824.99.89',
+        unidade: 'LT',
+        embalagens: [
+          { label: '20 lts', fator: 20 },
+          { label: '30 lts', fator: 30 },
+          { label: '50 lts', fator: 50 },
+          { label: '100 lts', fator: 100 },
+          { label: '200 lts', fator: 200 },
+          { label: '1000 lts', fator: 1000 }
+        ],
+        precos: [85.19, 83.08, 77.79, 76.03, 72.50, 60.75],
+        ipi: 9.75,
+        icms: 0.00,
+        categoria: 11
+      },
+      {
+        codigo: '1000',
+        nome: 'AR-19',
+        ncm: '3402.90.39',
+        unidade: 'LT',
+        embalagens: [
+          { label: '20 lts', fator: 20 },
+          { label: '30 lts', fator: 30 },
+          { label: '50 lts', fator: 50 },
+          { label: '100 lts', fator: 100 },
+          { label: '200 lts', fator: 200 },
+          { label: '1000 lts', fator: 1000 }
+        ],
+        precos: [34.71, 33.88, 31.80, 31.11, 29.72, 25.10],
+        ipi: 6.50,
+        icms: 0.00,
+        categoria: 10
+      },
+      {
+        codigo: '4210',
+        nome: 'BACTIL',
+        ncm: '3808.94.29',
+        unidade: 'LT',
+        embalagens: [
+          { label: '20 lts', fator: 20 },
+          { label: '30 lts', fator: 30 },
+          { label: '50 lts', fator: 50 },
+          { label: '100 lts', fator: 100 },
+          { label: '200 lts', fator: 200 },
+          { label: '1000 lts', fator: 1000 }
+        ],
+        precos: [35.50, 34.65, 32.52, 31.81, 30.39, 25.66],
+        ipi: 3.25,
+        icms: 9.3168,
+        categoria: 5
+      },
+      {
+        codigo: '70',
+        nome: 'BLUE KREAM',
+        ncm: '3401.30.00',
+        unidade: 'LT',
+        embalagens: [
+          { label: '5 litros', fator: 5 }
+        ],
+        precos: [43.89, 42.82, 40.16, 39.27, 37.50, 31.58],
+        ipi: 3.25,
+        icms: 9.3168,
+        categoria: 5
+      }
+    ];
+
+    const DEFAULT_CLIENTS = [
+      {
+        codigo: '78.280',
+        nome: 'SERGIO LUIS BARBOSA DE MORAIS',
+        cnpj: '568.421.909-15',
+        ie: 'ISENTO',
+        cadpro: '95007314-40',
+        isentoIcms: 'NÃO',
+        estradaTerra: 'SIM',
+        codIndustria: '111 - Agricultura',
+        fatura: {
+          endereco: 'FAZENDA SANTA RITA, ESTRADA RURAL KM 08',
+          bairro: 'ZONA RURAL',
+          cidade: 'SERTANEJA / PR',
+          cep: '86340-000'
+        },
+        cobranca: {
+          endereco: 'FAZENDA SANTA RITA, ESTRADA RURAL KM 08',
+          bairro: 'ZONA RURAL',
+          cidade: 'SERTANEJA / PR',
+          cep: '86340-000'
+        },
+        entrega: {
+          endereco: 'FAZENDA SANTA RITA, ESTRADA RURAL KM 08',
+          bairro: 'ZONA RURAL',
+          cidade: 'SERTANEJA / PR',
+          cep: '86340-000'
+        },
+        comprador: 'SERGIO LUIS',
+        telefone: '(43) 99912-3410',
+        email: 'sergiomorais.agro@gmail.com'
+      },
+      {
+        codigo: '200.990',
+        nome: '2JM AMIDOS LTDA',
+        cnpj: '18.452.910/0001-34',
+        ie: '90642188-10',
+        cadpro: '',
+        isentoIcms: 'SIM',
+        estradaTerra: 'NÃO',
+        codIndustria: '311 - Alimentos',
+        fatura: {
+          endereco: 'RODOVIA PR-218, KM 14, S/N',
+          bairro: 'DISTRITO INDUSTRIAL',
+          cidade: 'PLANALTINA DO PARANÁ / PR',
+          cep: '87860-000'
+        },
+        cobranca: {
+          endereco: 'RODOVIA PR-218, KM 14, S/N',
+          bairro: 'DISTRITO INDUSTRIAL',
+          cidade: 'PLANALTINA DO PARANÁ / PR',
+          cep: '87860-000'
+        },
+        entrega: {
+          endereco: 'RODOVIA PR-218, KM 14, S/N',
+          bairro: 'DISTRITO INDUSTRIAL',
+          cidade: 'PLANALTINA DO PARANÁ / PR',
+          cep: '87860-000'
+        },
+        comprador: 'DEPARTAMENTO DE COMPRAS',
+        telefone: '(44) 3435-1200',
+        email: 'compras@2jmamidos.com.br'
+      },
+      {
+        codigo: '78.627',
+        nome: 'A&S EMPREEND.IMOBILIARIOS LTDA. / PEDREIRA VALE DO IVAI',
+        cnpj: '09.381.745/0001-82',
+        ie: '90488210-55',
+        cadpro: '',
+        isentoIcms: 'SIM',
+        estradaTerra: 'SIM',
+        codIndustria: '212 - Mineração',
+        fatura: {
+          endereco: 'AV. MANOEL RIBAS, 1420, SALA 03',
+          bairro: 'CENTRO',
+          cidade: 'IVAIPORÃ / PR',
+          cep: '86870-000'
+        },
+        cobranca: {
+          endereco: 'AV. MANOEL RIBAS, 1420, SALA 03',
+          bairro: 'CENTRO',
+          cidade: 'IVAIPORÃ / PR',
+          cep: '86870-000'
+        },
+        entrega: {
+          endereco: 'ESTRADA DA PEDREIRA VALE DO IVAÍ, KM 06',
+          bairro: 'ZONA RURAL',
+          cidade: 'LIDIANÓPOLIS / PR',
+          cep: '86865-000'
+        },
+        comprador: 'ENG. CARLOS / ALMOXARIFADO',
+        telefone: '(43) 3472-4190',
+        email: 'pedreiravaledoivai@gmail.com'
+      },
+      {
+        codigo: '77.049',
+        nome: 'ADALTO MATTANO DE FREITAS',
+        cnpj: '312.849.729-04',
+        ie: 'ISENTO',
+        cadpro: '9541876402',
+        isentoIcms: 'NÃO',
+        estradaTerra: 'SIM',
+        codIndustria: '111 - Agricultura',
+        fatura: {
+          endereco: 'SÍTIO SÃO JOSÉ, ESTRADA ÁGUA DO BUGRE',
+          bairro: 'ZONA RURAL',
+          cidade: 'SÃO JOÃO DO IVAÍ / PR',
+          cep: '86930-000'
+        },
+        cobranca: {
+          endereco: 'SÍTIO SÃO JOSÉ, ESTRADA ÁGUA DO BUGRE',
+          bairro: 'ZONA RURAL',
+          cidade: 'SÃO JOÃO DO IVAÍ / PR',
+          cep: '86930-000'
+        },
+        entrega: {
+          endereco: 'SÍTIO SÃO JOSÉ, ESTRADA ÁGUA DO BUGRE',
+          bairro: 'ZONA RURAL',
+          cidade: 'SÃO JOÃO DO IVAÍ / PR',
+          cep: '86930-000'
+        },
+        comprador: 'ADALTO MATTANO',
+        telefone: '(43) 99945-7812',
+        email: 'adaltomattano@hotmail.com'
+      },
+      {
+        codigo: '67.755',
+        nome: 'COCARI COOP.AGROPEC.INDL.',
+        cnpj: '76.625.272/0001-09',
+        ie: '41700012-88',
+        cadpro: '',
+        isentoIcms: 'NÃO',
+        estradaTerra: 'NÃO',
+        codIndustria: '313 - Textil / Agroindustrial',
+        fatura: {
+          endereco: 'AV. MARINGÁ, 1650',
+          bairro: 'CENTRO',
+          cidade: 'MANDAGUARI / PR',
+          cep: '86975-000'
+        },
+        cobranca: {
+          endereco: 'AV. MARINGÁ, 1650',
+          bairro: 'CENTRO',
+          cidade: 'MANDAGUARI / PR',
+          cep: '86975-000'
+        },
+        entrega: {
+          endereco: 'AV. MARINGÁ, 1650 - ALMOXARIFADO CENTRAL',
+          bairro: 'CENTRO',
+          cidade: 'MANDAGUARI / PR',
+          cep: '86975-000'
+        },
+        comprador: 'COMPRAS INDUSTRIAIS',
+        telefone: '(44) 3233-8000',
+        email: 'compras@cocari.com.br'
+      },
+      {
+        codigo: '76.020',
+        nome: 'PEDREIRA INGA IND.COM.LTDA.',
+        cnpj: '79.118.432/0001-60',
+        ie: '40112945-19',
+        cadpro: '',
+        isentoIcms: 'NÃO',
+        estradaTerra: 'NÃO',
+        codIndustria: '212 - Mineração',
+        fatura: {
+          endereco: 'ESTRADA VELHA PARA PAIÇANDU, KM 04',
+          bairro: 'ZONA RURAL',
+          cidade: 'MARINGÁ / PR',
+          cep: '87070-000'
+        },
+        cobranca: {
+          endereco: 'ESTRADA VELHA PARA PAIÇANDU, KM 04',
+          bairro: 'ZONA RURAL',
+          cidade: 'MARINGÁ / PR',
+          cep: '87070-000'
+        },
+        entrega: {
+          endereco: 'ESTRADA VELHA PARA PAIÇANDU, KM 04',
+          bairro: 'ZONA RURAL',
+          cidade: 'MARINGÁ / PR',
+          cep: '87070-000'
+        },
+        comprador: 'SUPRIMENTOS / MANUTENÇÃO',
+        telefone: '(44) 3224-5510',
+        email: 'suprimentos@pedreirainga.com.br'
+      },
+      {
+        codigo: '201.366',
+        nome: 'ADRAM S/A INDUSTRIA E COMERCIO',
+        cnpj: '61.294.810/0004-12',
+        ie: '90512890-44',
+        cadpro: '',
+        isentoIcms: 'SIM',
+        estradaTerra: 'NÃO',
+        codIndustria: '311 - Alimentos',
+        fatura: {
+          endereco: 'RODOVIA BR-376, KM 308',
+          bairro: 'DISTRITO INDUSTRIAL',
+          cidade: 'MAUÁ DA SERRA / PR',
+          cep: '86828-000'
+        },
+        cobranca: {
+          endereco: 'RODOVIA BR-376, KM 308',
+          bairro: 'DISTRITO INDUSTRIAL',
+          cidade: 'MAUÁ DA SERRA / PR',
+          cep: '86828-000'
+        },
+        entrega: {
+          endereco: 'RODOVIA BR-376, KM 308',
+          bairro: 'DISTRITO INDUSTRIAL',
+          cidade: 'MAUÁ DA SERRA / PR',
+          cep: '86828-000'
+        },
+        comprador: 'ALMOXARIFADO / COMPRAS',
+        telefone: '(43) 3464-1500',
+        email: 'compras.maua@adram.com.br'
+      },
+      {
+        codigo: '202.965',
+        nome: 'AGRO SÃO JORGE COMERCIO DE GRÃOS LTDA',
+        cnpj: '24.819.305/0001-71',
+        ie: '90718432-09',
+        cadpro: '',
+        isentoIcms: 'SIM',
+        estradaTerra: 'NÃO',
+        codIndustria: '111 - Agricultura',
+        fatura: {
+          endereco: 'RODOVIA PR-323, KM 182',
+          bairro: 'ZONA RURAL',
+          cidade: 'SÃO JORGE DO IVAÍ / PR',
+          cep: '87190-000'
+        },
+        cobranca: {
+          endereco: 'RODOVIA PR-323, KM 182',
+          bairro: 'ZONA RURAL',
+          cidade: 'SÃO JORGE DO IVAÍ / PR',
+          cep: '87190-000'
+        },
+        entrega: {
+          endereco: 'RODOVIA PR-323, KM 182',
+          bairro: 'ZONA RURAL',
+          cidade: 'SÃO JORGE DO IVAÍ / PR',
+          cep: '87190-000'
+        },
+        comprador: 'GERÊNCIA OPERACIONAL',
+        telefone: '(44) 3243-1890',
+        email: 'contato@agrosaojorge.com.br'
+      }
+    ];
+
+    // ---------------------------------------------------------------------
+    // 2. ESTADO DA APLICAÇÃO & PERSISTÊNCIA (LOCALSTORAGE)
+    // ---------------------------------------------------------------------
+    const STORAGE_KEYS = {
+      CLIENTS: 'bemhes_2027_clients',
+      PRODUCTS: 'bemhes_2027_products',
+      ORDERS: 'bemhes_2027_orders',
+      NEXT_NUM: 'bemhes_2027_next_num',
+      GAS_URL: 'bemhes_2027_gas_url'
+    };
+
+    let state = {
+      clients: [],
+      products: [],
+      orders: [],
+      orderItems: [],
+      currentOrderId: null,
+      gasUrl: ''
+    };
+
+    function loadState() {
+      try {
+        const savedClients = localStorage.getItem(STORAGE_KEYS.CLIENTS);
+        const savedProducts = localStorage.getItem(STORAGE_KEYS.PRODUCTS);
+        const savedOrders = localStorage.getItem(STORAGE_KEYS.ORDERS);
+        const savedGasUrl = localStorage.getItem(STORAGE_KEYS.GAS_URL);
+
+        state.clients = savedClients ? JSON.parse(savedClients) : [...DEFAULT_CLIENTS];
+        state.products = savedProducts ? JSON.parse(savedProducts) : [...DEFAULT_PRODUCTS];
+        state.orders = savedOrders ? JSON.parse(savedOrders) : [];
+        state.gasUrl = savedGasUrl || '';
+      } catch (e) {
+        console.error('Erro ao carregar localStorage:', e);
+        state.clients = [...DEFAULT_CLIENTS];
+        state.products = [...DEFAULT_PRODUCTS];
+        state.orders = [];
+      }
+    }
+
+    function saveClientsToStorage() {
+      localStorage.setItem(STORAGE_KEYS.CLIENTS, JSON.stringify(state.clients));
+    }
+
+    function saveProductsToStorage() {
+      localStorage.setItem(STORAGE_KEYS.PRODUCTS, JSON.stringify(state.products));
+    }
+
+    function saveOrdersToStorage() {
+      localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(state.orders));
+      document.getElementById('badge-pedidos-count').textContent = state.orders.length;
+    }
+
+    // ---------------------------------------------------------------------
+    // 3. UTILITÁRIOS DE FORMATAÇÃO & UI (TOAST / CONFIRM)
+    // ---------------------------------------------------------------------
+    function formatBRL(val) {
+      const num = Number(val) || 0;
+      return num.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    }
+
+    function formatNumber(val, decimals = 2) {
+      const num = Number(val) || 0;
+      return num.toLocaleString('pt-BR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+    }
+
+    function formatDateBR(isoDate) {
+      if (!isoDate) return '-';
+      const parts = isoDate.split('-');
+      if (parts.length !== 3) return isoDate;
+      return `${parts[2]}/${parts[1]}/${parts[0]}`;
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        success: 'bg-emerald-900 border-emerald-500 text-white',
+        info: 'bg-blue-950 border-blue-500 text-white',
+        warning: 'bg-amber-900 border-amber-500 text-white',
+        error: 'bg-rose-900 border-rose-500 text-white'
+      };
+      const icons = {
+        success: 'fa-circle-check text-emerald-400',
+        info: 'fa-circle-info text-blue-300',
+        warning: 'fa-triangle-exclamation text-amber-300',
+        error: 'fa-circle-xmark text-rose-300'
+      };
+
+      const el = document.createElement('div');
+      el.className = `${colors[type] || colors.info} border-l-4 rounded-lg shadow-xl px-4 py-3 text-xs sm:text-sm flex items-center gap-3 transition-all duration-300`;
+      el.innerHTML = `
+        <i class="fa-solid ${icons[type] || icons.info} text-base shrink-0"></i>
+        <span class="flex-1 font-medium">${message}</span>
+      `;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 3800);
+    }
+
+    function showConfirm(title, message, onConfirm) {
+      const modal = document.getElementById('confirm-modal');
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+      modal.classList.remove('hidden');
+
+      const cancelBtn = document.getElementById('confirm-cancel-btn');
+      const okBtn = document.getElementById('confirm-ok-btn');
+
+      const cleanup = () => {
+        modal.classList.add('hidden');
+        cancelBtn.onclick = null;
+        okBtn.onclick = null;
+      };
+
+      cancelBtn.onclick = cleanup;
+      okBtn.onclick = () => {
+        cleanup();
+        onConfirm();
+      };
+    }
+
+    // ---------------------------------------------------------------------
+    // 4. NAVEGAÇÃO ENTRE ABAS
+    // ---------------------------------------------------------------------
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab-content').forEach(sec => sec.classList.add('hidden'));
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.remove('bg-blue-600', 'text-white', 'shadow-sm');
+        btn.classList.add('text-slate-300', 'hover:bg-slate-800', 'hover:text-white');
+      });
+
+      const activeSec = document.getElementById(`tab-${tabName}`);
+      const activeBtn = document.getElementById(`tab-btn-${tabName}`);
+      if (activeSec) activeSec.classList.remove('hidden');
+      if (activeBtn) {
+        activeBtn.classList.remove('text-slate-300', 'hover:bg-slate-800', 'hover:text-white');
+        activeBtn.classList.add('bg-blue-600', 'text-white', 'shadow-sm');
+      }
+
+      if (tabName === 'visualizacao') {
+        renderOfficialDocument();
+      } else if (tabName === 'historico') {
+        renderHistoryTable();
+      } else if (tabName === 'cadastros') {
+        renderBaseLists();
+      }
+    }
+
+    // ---------------------------------------------------------------------
+    // 5. REGRAS DE NEGÓCIO (ANO FISCAL, FRETE, IMPOSTOS)
+    // ---------------------------------------------------------------------
+    function computeFiscalYear(isoDate) {
+      if (!isoDate) return 'Maio/2026 - Abril/2027';
+      const [yStr, mStr] = isoDate.split('-');
+      const year = parseInt(yStr, 10);
+      const month = parseInt(mStr, 10);
+      if (month >= 5) {
+        return `Maio/${year} - Abril/${year + 1}`;
+      } else {
+        return `Maio/${year - 1} - Abril/${year}`;
+      }
+    }
+
+    function updateFiscalYear() {
+      const dateVal = document.getElementById('ord-data').value;
+      const fy = computeFiscalYear(dateVal);
+      document.getElementById('header-ano-fiscal').textContent = `Ano Fiscal: ${fy}`;
+    }
+
+    function syncHeaderBadges() {
+      const num = document.getElementById('ord-numero').value || '672';
+      document.getElementById('header-pedido-badge').textContent = `PEDIDO #${num}`;
+    }
+
+    // ---------------------------------------------------------------------
+    // 6. CLIENTES & ENDEREÇOS ESPELHADOS
+    // ---------------------------------------------------------------------
+    function populateClientSelector() {
+      const sel = document.getElementById('client-selector');
+      const currentVal = sel.value;
+      sel.innerHTML = '<option value="">-- Selecione um cliente cadastrado --</option>';
+      state.clients
+        .slice()
+        .sort((a, b) => a.nome.localeCompare(b.nome))
+        .forEach((cli, idx) => {
+          const opt = document.createElement('option');
+          opt.value = cli.codigo || idx;
+          opt.textContent = `${cli.codigo ? cli.codigo + ' - ' : ''}${cli.nome} (${cli.fatura?.cidade || ''})`;
+          sel.appendChild(opt);
+        });
+      sel.value = currentVal;
+    }
+
+    function onSelectClient(clientCode) {
+      if (!clientCode) return;
+      const cli = state.clients.find(c => String(c.codigo) === String(clientCode));
+      if (!cli) return;
+
+      document.getElementById('cli-codigo').value = cli.codigo || '';
+      document.getElementById('cli-nome').value = cli.nome || '';
+      document.getElementById('cli-cnpj').value = cli.cnpj || '';
+      document.getElementById('cli-ie').value = cli.ie || '';
+      document.getElementById('cli-cadpro').value = cli.cadpro || '';
+      document.getElementById('cli-industria').value = cli.codIndustria || '';
+      document.getElementById('cli-isento-icms').value = cli.isentoIcms === 'SIM' ? 'SIM' : 'NÃO';
+      document.getElementById('cli-estrada-terra').value = cli.estradaTerra === 'SIM' ? 'SIM' : 'NÃO';
+
+      document.getElementById('fat-endereco').value = cli.fatura?.endereco || '';
+      document.getElementById('fat-bairro').value = cli.fatura?.bairro || '';
+      document.getElementById('fat-cidade').value = cli.fatura?.cidade || '';
+      document.getElementById('fat-cep').value = cli.fatura?.cep || '';
+
+      // Cobrança
+      const cobSame = JSON.stringify(cli.cobranca) === JSON.stringify(cli.fatura) || !cli.cobranca?.endereco;
+      document.getElementById('chk-cobranca-mesmo').checked = cobSame;
+      toggleMirrorSection('cobranca');
+      if (!cobSame) {
+        document.getElementById('cob-endereco').value = cli.cobranca?.endereco || '';
+        document.getElementById('cob-bairro').value = cli.cobranca?.bairro || '';
+        document.getElementById('cob-cidade').value = cli.cobranca?.cidade || '';
+        document.getElementById('cob-cep').value = cli.cobranca?.cep || '';
+      }
+
+      // Entrega
+      const entSame = JSON.stringify(cli.entrega) === JSON.stringify(cli.fatura) || !cli.entrega?.endereco;
+      document.getElementById('chk-entrega-mesmo').checked = entSame;
+      toggleMirrorSection('entrega');
+      if (!entSame) {
+        document.getElementById('ent-endereco').value = cli.entrega?.endereco || '';
+        document.getElementById('ent-bairro').value = cli.entrega?.bairro || '';
+        document.getElementById('ent-cidade').value = cli.entrega?.cidade || '';
+        document.getElementById('ent-cep').value = cli.entrega?.cep || '';
+      }
+
+      document.getElementById('cli-comprador').value = cli.comprador || '';
+      document.getElementById('cli-telefone').value = cli.telefone || '';
+      document.getElementById('cli-email').value = cli.email || '';
+
+      recalculateAll();
+      showToast(`Cliente "${cli.nome}" carregado!`, 'info');
+    }
+
+    function toggleMirrorSection(type) {
+      const isSame = document.getElementById(`chk-${type}-mesmo`).checked;
+      const prefix = type === 'cobranca' ? 'cob' : 'ent';
+      const box = document.getElementById(`box-${type}-fields`);
+      const fields = ['endereco', 'bairro', 'cidade', 'cep'];
+
+      fields.forEach(f => {
+        const el = document.getElementById(`${prefix}-${f}`);
+        el.readOnly = isSame;
+        if (isSame) {
+          el.classList.add('bg-slate-100');
+          el.classList.remove('bg-white');
+        } else {
+          el.classList.remove('bg-slate-100');
+          el.classList.add('bg-white');
+        }
+      });
+
+      if (isSame) {
+        box.classList.add('opacity-75');
+        syncMirrorAddresses();
+      } else {
+        box.classList.remove('opacity-75');
+      }
+    }
+
+    function syncMirrorAddresses() {
+      const fields = ['endereco', 'bairro', 'cidade', 'cep'];
+      if (document.getElementById('chk-cobranca-mesmo').checked) {
+        fields.forEach(f => {
+          document.getElementById(`cob-${f}`).value = document.getElementById(`fat-${f}`).value;
+        });
+      }
+      if (document.getElementById('chk-entrega-mesmo').checked) {
+        fields.forEach(f => {
+          document.getElementById(`ent-${f}`).value = document.getElementById(`fat-${f}`).value;
+        });
+      }
+    }
+
+    // ---------------------------------------------------------------------
+    // 7. GERENCIAMENTO DINÂMICO DE ITENS DO PEDIDO
+    // ---------------------------------------------------------------------
+    function addOrderItemRow(prefill = null) {
+      const defaultProd = state.products[0];
+      const item = prefill || {
+        id: Date.now() + Math.random(),
+        codigo: defaultProd ? defaultProd.codigo : '',
+        descricao: defaultProd ? defaultProd.nome : '',
+        ncm: defaultProd ? defaultProd.ncm : '',
+        embLabel: defaultProd && defaultProd.embalagens[0] ? defaultProd.embalagens[0].label : '20 lts',
+        embFator: defaultProd && defaultProd.embalagens[0] ? defaultProd.embalagens[0].fator : 20,
+        qtdEmb: 1,
+        priceIndex: 0,
+        valorUnitario: defaultProd && defaultProd.precos[0] ? defaultProd.precos[0] : 0,
+        ipi: defaultProd ? defaultProd.ipi : 0,
+        icms: defaultProd ? defaultProd.icms : 0
+      };
+
+      state.orderItems.push(item);
+      renderOrderItems();
+      recalculateAll();
+    }
+
+    function removeOrderItemRow(index) {
+      if (state.orderItems.length <= 1) {
+        showToast('O pedido deve conter pelo menos 1 item.', 'warning');
+        return;
+      }
+      state.orderItems.splice(index, 1);
+      renderOrderItems();
+      recalculateAll();
+    }
+
+    function onItemProductChange(index, prodCode) {
+      const prod = state.products.find(p => String(p.codigo) === String(prodCode));
+      if (!prod) return;
+
+      const item = state.orderItems[index];
+      item.codigo = prod.codigo;
+      item.descricao = prod.nome;
+      item.ncm = prod.ncm || '';
+      item.embLabel = prod.embalagens[0]?.label || '1 un';
+      item.embFator = prod.embalagens[0]?.fator || 1;
+      item.priceIndex = 0;
+      item.valorUnitario = prod.precos[0] || 0;
+      item.ipi = prod.ipi;
+      item.icms = prod.icms;
+
+      renderOrderItems();
+      recalculateAll();
+    }
+
+    function onItemEmbChange(index, embLabel) {
+      const item = state.orderItems[index];
+      const prod = state.products.find(p => String(p.codigo) === String(item.codigo));
+      if (prod) {
+        const embObj = prod.embalagens.find(e => e.label === embLabel);
+        if (embObj) {
+          item.embLabel = embObj.label;
+          item.embFator = embObj.fator;
+        }
+      }
+      renderOrderItems();
+      recalculateAll();
+    }
+
+    function onItemPriceTierChange(index, tierIdx) {
+      const item = state.orderItems[index];
+      const prod = state.products.find(p => String(p.codigo) === String(item.codigo));
+      const idx = parseInt(tierIdx, 10);
+      item.priceIndex = idx;
+      if (prod && prod.precos[idx] !== undefined) {
+        item.valorUnitario = prod.precos[idx];
+      }
+      renderOrderItems();
+      recalculateAll();
+    }
+
+    function onItemFieldInput(index, field, value) {
+      const item = state.orderItems[index];
+      if (!item) return;
+      if (field === 'qtdEmb') {
+        item.qtdEmb = Math.max(0, parseFloat(value) || 0);
+      } else if (field === 'valorUnitario') {
+        item.valorUnitario = Math.max(0, parseFloat(value) || 0);
+        item.priceIndex = -1; // customizado
+      } else if (field === 'ipi') {
+        item.ipi = Math.max(0, parseFloat(value) || 0);
+      } else if (field === 'icms') {
+        item.icms = Math.max(0, parseFloat(value) || 0);
+      }
+      recalculateAll(false);
+    }
+
+    function renderOrderItems() {
+      const tbody = document.getElementById('order-items-tbody');
+      tbody.innerHTML = '';
+
+      state.orderItems.forEach((item, index) => {
+        const prod = state.products.find(p => String(p.codigo) === String(item.codigo)) || state.products[0];
+        const qtdTotal = item.qtdEmb * item.embFator;
+        const subtotal = qtdTotal * item.valorUnitario;
+
+        // Opções de Produto
+        const prodOptions = state.products
+          .slice()
+          .sort((a, b) => Number(a.codigo) - Number(b.codigo))
+          .map(p => `<option value="${p.codigo}" ${String(p.codigo) === String(item.codigo) ? 'selected' : ''}>${p.codigo} — ${p.nome}</option>`)
+          .join('');
+
+        // Opções de Embalagem
+        const embList = prod ? prod.embalagens : [{ label: item.embLabel, fator: item.embFator }];
+        const embOptions = embList
+          .map(e => `<option value="${e.label}" ${e.label === item.embLabel ? 'selected' : ''}>${e.label}</option>`)
+          .join('');
+
+        // Opções de Faixa de Preço (1 a 6)
+        const priceList = prod ? prod.precos : [item.valorUnitario];
+        const priceOptions = priceList
+          .map((pr, pIdx) => `<option value="${pIdx}" ${item.priceIndex === pIdx ? 'selected' : ''}>Tab ${pIdx + 1}: R$ ${formatNumber(pr)}</option>`)
+          .join('') + `<option value="-1" ${item.priceIndex === -1 ? 'selected' : ''}>Livre / Manual</option>`;
+
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-50/80 transition';
+        tr.innerHTML = `
+          <td class="py-2 px-3 text-center font-mono font-bold text-slate-500">${index + 1}</td>
+          <td class="py-2 px-3">
+            <select onchange="onItemProductChange(${index}, this.value)" class="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-xs font-semibold text-slate-900 focus:ring-2 focus:ring-blue-800 outline-none">
+              ${prodOptions}
+            </select>
+          </td>
+          <td class="py-2 px-2">
+            <select onchange="onItemEmbChange(${index}, this.value)" class="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none">
+              ${embOptions}
+            </select>
+          </td>
+          <td class="py-2 px-2">
+            <input type="number" min="1" step="1" value="${item.qtdEmb}" oninput="onItemFieldInput(${index}, 'qtdEmb', this.value)" class="w-full text-center font-mono font-bold rounded border border-slate-300 px-2 py-1.5 text-xs focus:ring-2 focus:ring-blue-800 outline-none" />
+          </td>
+          <td class="py-2 px-2 text-right font-mono font-bold text-slate-800" id="row-qtd-total-${index}">
+            ${formatNumber(qtdTotal, 0)}
+          </td>
+          <td class="py-2 px-2">
+            <select onchange="onItemPriceTierChange(${index}, this.value)" class="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-800 outline-none">
+              ${priceOptions}
+            </select>
+          </td>
+          <td class="py-2 px-2">
+            <input type="number" step="0.01" min="0" value="${item.valorUnitario}" oninput="onItemFieldInput(${index}, 'valorUnitario', this.value)" class="w-full text-right font-mono font-semibold rounded border border-slate-300 px-2 py-1.5 text-xs focus:ring-2 focus:ring-blue-800 outline-none" />
+          </td>
+          <td class="py-2 px-2">
+            <input type="number" step="0.01" min="0" value="${item.ipi}" oninput="onItemFieldInput(${index}, 'ipi', this.value)" class="w-full text-right font-mono rounded border border-slate-300 px-1.5 py-1.5 text-xs bg-slate-50" />
+          </td>
+          <td class="py-2 px-2">
+            <input type="number" step="0.0001" min="0" value="${item.icms}" oninput="onItemFieldInput(${index}, 'icms', this.value)" class="w-full text-right font-mono rounded border border-slate-300 px-1.5 py-1.5 text-xs bg-slate-50" />
+          </td>
+          <td class="py-2 px-3 text-right font-mono font-bold text-slate-900" id="row-subtotal-${index}">
+            ${formatBRL(subtotal)}
+          </td>
+          <td class="py-2 px-2 text-center">
+            <button type="button" onclick="removeOrderItemRow(${index})" title="Remover item" class="text-slate-400 hover:text-rose-600 p-1 rounded transition">
+              <i class="fa-solid fa-trash-can"></i>
+            </button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    // ---------------------------------------------------------------------
+    // 8. CÁLCULO GERAL (SUBTOTAL, IPI, ICMS-ST, FRETE R$ 4000 / R$ 120 + VICINAL R$ 200)
+    // ---------------------------------------------------------------------
+    function calculateOrderTotals() {
+      let subtotal = 0;
+      let totalIpi = 0;
+      let totalStAuto = 0;
+
+      const isIsentoIcms = document.getElementById('cli-isento-icms').value === 'SIM';
+      const isEstradaTerra = document.getElementById('cli-estrada-terra').value === 'SIM';
+
+      state.orderItems.forEach((item, idx) => {
+        const qtdTotal = (Number(item.qtdEmb) || 0) * (Number(item.embFator) || 1);
+        const lineSub = qtdTotal * (Number(item.valorUnitario) || 0);
+        const lineIpi = lineSub * ((Number(item.ipi) || 0) / 100);
+        const lineSt = isIsentoIcms ? 0 : lineSub * ((Number(item.icms) || 0) / 100);
+
+        subtotal += lineSub;
+        totalIpi += lineIpi;
+        totalStAuto += lineSt;
+
+        const elQtd = document.getElementById(`row-qtd-total-${idx}`);
+        const elSub = document.getElementById(`row-subtotal-${idx}`);
+        if (elQtd) elQtd.textContent = formatNumber(qtdTotal, 0);
+        if (elSub) elSub.textContent = formatBRL(lineSub);
+      });
+
+      // ICMS / ST (Automático vs Manual)
+      const isStManual = document.getElementById('chk-st-manual').checked;
+      const stManualInput = document.getElementById('ord-st-manual-val');
+      let totalSt = totalStAuto;
+
+      if (isStManual) {
+        stManualInput.readOnly = false;
+        stManualInput.classList.remove('bg-slate-50');
+        stManualInput.classList.add('bg-white');
+        totalSt = parseFloat(stManualInput.value) || 0;
+      } else {
+        stManualInput.readOnly = true;
+        stManualInput.classList.add('bg-slate-50');
+        stManualInput.classList.remove('bg-white');
+        stManualInput.value = totalStAuto.toFixed(2);
+      }
+
+      // Regra de Frete Vigente 01/04/2026:
+      // Valor mínimo sem frete: R$ 4.000,00 -> abaixo disso: R$ 120,00
+      const isFreteManual = document.getElementById('chk-frete-manual').checked;
+      const freteMinInput = document.getElementById('ord-frete-minimo');
+      let freteMinimo = 0;
+
+      if (isFreteManual) {
+        freteMinInput.readOnly = false;
+        freteMinInput.classList.remove('bg-slate-50');
+        freteMinInput.classList.add('bg-white');
+        freteMinimo = parseFloat(freteMinInput.value) || 0;
+      } else {
+        freteMinInput.readOnly = true;
+        freteMinInput.classList.add('bg-slate-50');
+        freteMinInput.classList.remove('bg-white');
+        freteMinimo = (subtotal > 0 && subtotal < 4000) ? 120.00 : 0.00;
+        freteMinInput.value = freteMinimo.toFixed(2);
+      }
+
+      // Frete Estrada Vicinal / Estrada de Terra > 5km: R$ 200,00
+      const freteVicinalInput = document.getElementById('ord-frete-vicinal');
+      const freteVicinal = isEstradaTerra ? 200.00 : 0.00;
+      freteVicinalInput.value = freteVicinal.toFixed(2);
+
+      const totalFrete = freteMinimo + freteVicinal;
+      const totalNota = subtotal + totalIpi + totalSt + totalFrete;
+
+      return {
+        subtotal,
+        totalIpi,
+        totalSt,
+        freteMinimo,
+        freteVicinal,
+        totalFrete,
+        totalNota,
+        isIsentoIcms,
+        isEstradaTerra
+      };
+    }
+
+    function recalculateAll() {
+      const t = calculateOrderTotals();
+
+      document.getElementById('sum-subtotal').textContent = formatBRL(t.subtotal);
+      document.getElementById('sum-ipi').textContent = formatBRL(t.totalIpi);
+      document.getElementById('sum-st').textContent = formatBRL(t.totalSt);
+      document.getElementById('sum-frete').textContent = formatBRL(t.totalFrete);
+      document.getElementById('sum-total-nota').textContent = formatBRL(t.totalNota);
+      document.getElementById('sum-itens-qtd').textContent = `${state.orderItems.length} ${state.orderItems.length === 1 ? 'item adicionado' : 'itens adicionados'}`;
+
+      // Badge ICMS/ST
+      const stBadge = document.getElementById('badge-st-status');
+      if (t.isIsentoIcms) {
+        stBadge.textContent = 'ISENTO ICMS';
+        stBadge.className = 'ml-1 text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 font-bold text-emerald-800';
+      } else {
+        stBadge.textContent = 'Tributado';
+        stBadge.className = 'ml-1 text-[10px] px-1.5 py-0.5 rounded bg-slate-100 font-bold text-slate-700';
+      }
+
+      // Badge Frete
+      const freteBadge = document.getElementById('badge-frete-info');
+      if (t.totalFrete === 0) {
+        freteBadge.textContent = 'CIF / Isento (>= R$ 4k)';
+        freteBadge.className = 'ml-1 text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 font-bold text-emerald-800';
+      } else {
+        const parts = [];
+        if (t.freteMinimo > 0) parts.push(`Mín R$ ${formatNumber(t.freteMinimo, 0)}`);
+        if (t.freteVicinal > 0) parts.push(`Terra R$ ${formatNumber(t.freteVicinal, 0)}`);
+        freteBadge.textContent = parts.join(' + ');
+        freteBadge.className = 'ml-1 text-[10px] px-1.5 py-0.5 rounded bg-amber-100 font-bold text-amber-800';
+      }
+    }
+
+    // ---------------------------------------------------------------------
+    // 9. CAPTURA DO OBJETO DE PEDIDO & SALVAMENTO
+    // ---------------------------------------------------------------------
+    function collectCurrentOrderData() {
+      const totals = calculateOrderTotals();
+      const dataPedido = document.getElementById('ord-data').value;
+
+      return {
+        id: state.currentOrderId || `ord_${Date.now()}`,
+        numeroPedido: document.getElementById('ord-numero').value.trim() || '672',
+        dataPedido,
+        dataFaturamento: document.getElementById('ord-data-faturamento').value,
+        anoFiscal: computeFiscalYear(dataPedido),
+        ordemCompra: document.getElementById('ord-oc').value.trim(),
+        tipoUso: document.getElementById('ord-tipo-uso').value,
+        prazoPagamento: document.getElementById('ord-prazo').value,
+        status: document.getElementById('ord-status').value,
+        representante: {
+          nome: 'MARCOS CERON BENETON',
+          codigo: 'C83D',
+          email: 'bemhesrepresentacao@gmail.com',
+          telefone: '(43) 98842-8240'
+        },
+        cliente: {
+          codigo: document.getElementById('cli-codigo').value.trim(),
+          nome: document.getElementById('cli-nome').value.trim() || 'CLIENTE NÃO INFORMADO',
+          cnpj: document.getElementById('cli-cnpj').value.trim(),
+          ie: document.getElementById('cli-ie').value.trim(),
+          cadpro: document.getElementById('cli-cadpro').value.trim(),
+          codIndustria: document.getElementById('cli-industria').value.trim(),
+          isentoIcms: document.getElementById('cli-isento-icms').value,
+          estradaTerra: document.getElementById('cli-estrada-terra').value,
+          comprador: document.getElementById('cli-comprador').value.trim(),
+          telefone: document.getElementById('cli-telefone').value.trim(),
+          email: document.getElementById('cli-email').value.trim()
+        },
+        fatura: {
+          endereco: document.getElementById('fat-endereco').value.trim(),
+          bairro: document.getElementById('fat-bairro').value.trim(),
+          cidade: document.getElementById('fat-cidade').value.trim(),
+          cep: document.getElementById('fat-cep').value.trim()
+        },
+        cobranca: {
+          endereco: document.getElementById('cob-endereco').value.trim(),
+          bairro: document.getElementById('cob-bairro').value.trim(),
+          cidade: document.getElementById('cob-cidade').value.trim(),
+          cep: document.getElementById('cob-cep').value.trim()
+        },
+        entrega: {
+          endereco: document.getElementById('ent-endereco').value.trim(),
+          bairro: document.getElementById('ent-bairro').value.trim(),
+          cidade: document.getElementById('ent-cidade').value.trim(),
+          cep: document.getElementById('ent-cep').value.trim()
+        },
+        redespacho: document.getElementById('ord-redespacho').value.trim(),
+        observacoes: document.getElementById('ord-observacoes').value.trim(),
+        itens: state.orderItems.map(it => {
+          const qtdTotal = (Number(it.qtdEmb) || 0) * (Number(it.embFator) || 1);
+          const subtotal = qtdTotal * (Number(it.valorUnitario) || 0);
+          return {
+            ...it,
+            qtdTotal,
+            subtotal
+          };
+        }),
+        totais: totals,
+        updatedAt: new Date().toISOString()
+      };
+    }
+
+    function saveOrder(silent = false) {
+      const order = collectCurrentOrderData();
+      if (!order.cliente.nome || order.cliente.nome === 'CLIENTE NÃO INFORMADO') {
+        showToast('Informe o Nome / Razão Social do cliente antes de salvar.', 'warning');
+        return null;
+      }
+
+      const existingIdx = state.orders.findIndex(o => o.id === order.id || String(o.numeroPedido) === String(order.numeroPedido));
+      if (existingIdx >= 0) {
+        order.id = state.orders[existingIdx].id;
+        state.orders[existingIdx] = order;
+      } else {
+        state.orders.unshift(order);
+      }
+
+      state.currentOrderId = order.id;
+
+      // Atualiza próximo número sequencial sugerido
+      const numInt = parseInt(order.numeroPedido, 10);
+      if (!isNaN(numInt)) {
+        const storedNext = parseInt(localStorage.getItem(STORAGE_KEYS.NEXT_NUM) || '672', 10);
+        if (numInt >= storedNext) {
+          localStorage.setItem(STORAGE_KEYS.NEXT_NUM, String(numInt + 1));
+        }
+      }
+
+      saveOrdersToStorage();
+      if (!silent) {
+        showToast(`Pedido #${order.numeroPedido} (${order.cliente.nome}) salvo com sucesso!`, 'success');
+      }
+      return order;
+    }
+
+    function saveAndPreviewOrder() {
+      const saved = saveOrder(true);
+      if (saved) {
+        switchTab('visualizacao');
+        showToast(`Visualizando Ficha Oficial: ${saved.numeroPedido} - ${saved.cliente.nome}`, 'info');
+      }
+    }
+
+    function resetOrderForm(confirmFirst = false) {
+      const doReset = () => {
+        state.currentOrderId = null;
+        const nextNum = localStorage.getItem(STORAGE_KEYS.NEXT_NUM) || '672';
+        const today = new Date().toISOString().split('T')[0];
+
+        document.getElementById('ord-numero').value = nextNum;
+        document.getElementById('ord-data').value = today;
+        document.getElementById('ord-data-faturamento').value = today;
+        document.getElementById('ord-oc').value = '';
+        document.getElementById('ord-tipo-uso').value = 'USO E CONSUMO PRÓPRIO';
+        document.getElementById('ord-prazo').value = '28 dias';
+        document.getElementById('ord-status').value = 'EMITIDO / ENVIADO';
+
+        document.getElementById('client-selector').value = '';
+        ['cli-codigo', 'cli-nome', 'cli-cnpj', 'cli-ie', 'cli-cadpro', 'cli-industria', 'cli-comprador', 'cli-telefone', 'cli-email',
+         'fat-endereco', 'fat-bairro', 'fat-cidade', 'fat-cep',
+         'cob-endereco', 'cob-bairro', 'cob-cidade', 'cob-cep',
+         'ent-endereco', 'ent-bairro', 'ent-cidade', 'ent-cep',
+         'ord-redespacho', 'ord-observacoes'].forEach(id => {
+          document.getElementById(id).value = '';
+        });
+
+        document.getElementById('cli-isento-icms').value = 'NÃO';
+        document.getElementById('cli-estrada-terra').value = 'NÃO';
+        document.getElementById('chk-cobranca-mesmo').checked = true;
+        document.getElementById('chk-entrega-mesmo').checked = true;
+        document.getElementById('chk-frete-manual').checked = false;
+        document.getElementById('chk-st-manual').checked = false;
+        toggleMirrorSection('cobranca');
+        toggleMirrorSection('entrega');
+
+        state.orderItems = [];
+        addOrderItemRow();
+        syncHeaderBadges();
+        updateFiscalYear();
+        recalculateAll();
+        showToast(`Formulário limpo. Pronto para o Pedido #${nextNum}.`, 'info');
+      };
+
+      if (confirmFirst) {
+        showConfirm('Iniciar Novo Pedido', 'Deseja limpar os campos atuais e iniciar um novo pedido em branco?', doReset);
+      } else {
+        doReset();
+      }
+    }
+
+    // ---------------------------------------------------------------------
+    // 10. RENDERIZAÇÃO DO ESPELHO OFICIAL (LAYOUT NCH / VDA)
+    // ---------------------------------------------------------------------
+    function renderOfficialDocument() {
+      const order = collectCurrentOrderData();
+      const docTitle = `${order.numeroPedido} - ${order.cliente.nome}`;
+      document.getElementById('preview-filename-title').textContent = docTitle;
+      document.title = `${docTitle} | BEMHES 2027`;
+
+      const rowsHtml = order.itens.map((it, idx) => `
+        <tr>
+          <td class="text-center font-mono">${idx + 1}</td>
+          <td class="text-center font-mono font-bold">${it.codigo}</td>
+          <td class="font-semibold">${it.descricao}</td>
+          <td class="text-center">${it.embLabel}</td>
+          <td class="text-center font-mono">${it.qtdEmb}</td>
+          <td class="text-right font-mono font-bold">${formatNumber(it.qtdTotal, 0)}</td>
+          <td class="text-right font-mono">${formatBRL(it.valorUnitario)}</td>
+          <td class="text-right font-mono">${formatNumber(it.ipi, 2)}%</td>
+          <td class="text-right font-mono">${order.cliente.isentoIcms === 'SIM' ? '0,00%' : formatNumber(it.icms, 2) + '%'}</td>
+          <td class="text-right font-mono font-bold">${formatBRL(it.subtotal)}</td>
+        </tr>
+      `).join('');
+
+      // Preenche linhas vazias até completar visualmente a grade da planilha (mínimo 8 linhas)
+      const emptyCount = Math.max(0, 8 - order.itens.length);
+      let emptyRowsHtml = '';
+      for (let i = 0; i < emptyCount; i++) {
+        emptyRowsHtml += `
+          <tr class="h-6 text-slate-300">
+            <td class="text-center">${order.itens.length + i + 1}</td>
+            <td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td>
+          </tr>
+        `;
+      }
+
+      const container = document.getElementById('official-document-container');
+      container.innerHTML = `
+        <!-- CABEÇALHO PRINCIPAL DA PLANILHA MODELO -->
+        <table>
+          <tr>
+            <td colspan="6" class="official-header-bar text-center py-2 text-sm">
+              PEDIDO DE VENDA / FATURAMENTO — BEMHES REPRESENTAÇÃO (NCH / VDA)
+            </td>
+          </tr>
+          <tr>
+            <td colspan="2" class="w-1/3">
+              <span class="official-label">Representante / Código</span>
+              <span class="official-value font-mono">C83D — MARCOS CERON BENETON</span>
+            </td>
+            <td colspan="2" class="w-1/3">
+              <span class="official-label">Contato Representação</span>
+              <span class="official-value text-[10px]">bemhesrepresentacao@gmail.com | (43) 98842-8240</span>
+            </td>
+            <td class="w-1/6 bg-slate-50">
+              <span class="official-label">Nº do Pedido</span>
+              <span class="official-value font-mono text-sm font-extrabold text-blue-950">#${order.numeroPedido}</span>
+            </td>
+            <td class="w-1/6 bg-slate-50">
+              <span class="official-label">Ano Fiscal</span>
+              <span class="official-value font-mono text-[10px]">${order.anoFiscal}</span>
+            </td>
+          </tr>
+          <tr>
+            <td>
+              <span class="official-label">Data do Pedido</span>
+              <span class="official-value font-mono">${formatDateBR(order.dataPedido)}</span>
+            </td>
+            <td>
+              <span class="official-label">Data Faturamento</span>
+              <span class="official-value font-mono">${formatDateBR(order.dataFaturamento)}</span>
+            </td>
+            <td>
+              <span class="official-label">Ordem de Compra</span>
+              <span class="official-value">${order.ordemCompra || '—'}</span>
+            </td>
+            <td>
+              <span class="official-label">Tipo de Uso / Destinação</span>
+              <span class="official-value">${order.tipoUso}</span>
+            </td>
+            <td colspan="2">
+              <span class="official-label">Condição / Prazo de Pagamento</span>
+              <span class="official-value font-bold text-blue-950">${order.prazoPagamento}</span>
+            </td>
+          </tr>
+        </table>
+
+        <!-- BLOCO 1: FATURA (DADOS DO CLIENTE) -->
+        <table class="mt-2">
+          <tr>
+            <td colspan="6" class="official-sub-bar py-1 px-2 text-xs">
+              1. DADOS DO CLIENTE — FATURAMENTO (FATURA)
+            </td>
+          </tr>
+          <tr>
+            <td class="w-24">
+              <span class="official-label">Cód. Cliente</span>
+              <span class="official-value font-mono">${order.cliente.codigo || '—'}</span>
+            </td>
+            <td colspan="3">
+              <span class="official-label">Razão Social / Nome do Cliente</span>
+              <span class="official-value font-bold">${order.cliente.nome}</span>
+            </td>
+            <td colspan="2">
+              <span class="official-label">CNPJ / CPF</span>
+              <span class="official-value font-mono">${order.cliente.cnpj || '—'}</span>
+            </td>
+          </tr>
+          <tr>
+            <td colspan="2">
+              <span class="official-label">Inscrição Estadual (IE)</span>
+              <span class="official-value font-mono">${order.cliente.ie || 'ISENTO'}</span>
+            </td>
+            <td>
+              <span class="official-label">CADPRO</span>
+              <span class="official-value font-mono">${order.cliente.cadpro || '—'}</span>
+            </td>
+            <td>
+              <span class="official-label">Cód. Indústria</span>
+              <span class="official-value">${order.cliente.codIndustria || '—'}</span>
+            </td>
+            <td>
+              <span class="official-label">Isento ICMS/ST</span>
+              <span class="official-value font-bold">${order.cliente.isentoIcms}</span>
+            </td>
+            <td>
+              <span class="official-label">Estrada Terra &gt; 5km</span>
+              <span class="official-value font-bold">${order.cliente.estradaTerra}</span>
+            </td>
+          </tr>
+          <tr>
+            <td colspan="3">
+              <span class="official-label">Endereço de Faturamento</span>
+              <span class="official-value">${order.fatura.endereco || '—'}</span>
+            </td>
+            <td>
+              <span class="official-label">Bairro</span>
+              <span class="official-value">${order.fatura.bairro || '—'}</span>
+            </td>
+            <td>
+              <span class="official-label">Cidade / UF</span>
+              <span class="official-value">${order.fatura.cidade || '—'}</span>
+            </td>
+            <td>
+              <span class="official-label">CEP</span>
+              <span class="official-value font-mono">${order.fatura.cep || '—'}</span>
+            </td>
+          </tr>
+        </table>
+
+        <!-- BLOCO 2: COBRANÇA, LOCAL DE ENTREGA E REDESPACHO -->
+        <table class="mt-2">
+          <tr>
+            <td colspan="4" class="official-sub-bar py-1 px-2 text-xs">
+              2. COBRANÇA, LOCAL DE ENTREGA &amp; REDESPACHO
+            </td>
+          </tr>
+          <tr>
+            <td colspan="2" class="w-1/2">
+              <span class="official-label">Endereço de Cobrança</span>
+              <span class="official-value">${order.cobranca.endereco || 'MESMO DA FATURA'}</span>
+            </td>
+            <td>
+              <span class="official-label">Bairro / Cidade / UF</span>
+              <span class="official-value">${[order.cobranca.bairro, order.cobranca.cidade].filter(Boolean).join(' - ') || '—'}</span>
+            </td>
+            <td class="w-24">
+              <span class="official-label">CEP Cobrança</span>
+              <span class="official-value font-mono">${order.cobranca.cep || '—'}</span>
+            </td>
+          </tr>
+          <tr>
+            <td colspan="2">
+              <span class="official-label">Local de Entrega</span>
+              <span class="official-value font-bold">${order.entrega.endereco || 'MESMO DA FATURA'}</span>
+            </td>
+            <td>
+              <span class="official-label">Bairro / Cidade / UF Entrega</span>
+              <span class="official-value font-bold">${[order.entrega.bairro, order.entrega.cidade].filter(Boolean).join(' - ') || '—'}</span>
+            </td>
+            <td>
+              <span class="official-label">CEP Entrega</span>
+              <span class="official-value font-mono">${order.entrega.cep || '—'}</span>
+            </td>
+          </tr>
+          <tr>
+            <td colspan="2">
+              <span class="official-label">Redespacho / Transportadora</span>
+              <span class="official-value">${order.redespacho || 'CIF — TRANSPORTE PADRÃO'}</span>
+            </td>
+            <td>
+              <span class="official-label">Comprador / Contato</span>
+              <span class="official-value">${order.cliente.comprador || '—'} ${order.cliente.telefone ? '• ' + order.cliente.telefone : ''}</span>
+            </td>
+            <td>
+              <span class="official-label">E-mail NF-e</span>
+              <span class="official-value text-[10px]">${order.cliente.email || '—'}</span>
+            </td>
+          </tr>
+        </table>
+
+        <!-- BLOCO 3: TABELA DE ITENS DO PEDIDO -->
+        <table class="mt-2">
+          <thead>
+            <tr class="official-header-bar text-[10px]">
+              <th class="w-8 text-center">Item</th>
+              <th class="w-16 text-center">Código</th>
+              <th>Descrição do Produto</th>
+              <th class="w-20 text-center">Embalagem</th>
+              <th class="w-14 text-center">Qt. Emb</th>
+              <th class="w-16 text-right">Qt. Total</th>
+              <th class="w-24 text-right">Vlr. Unitário</th>
+              <th class="w-14 text-right">IPI %</th>
+              <th class="w-16 text-right">ICMS/ST</th>
+              <th class="w-24 text-right">Total Item</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rowsHtml}
+            ${emptyRowsHtml}
+          </tbody>
+        </table>
+
+        <!-- BLOCO 4: TOTAIS, IMPOSTOS & OBSERVAÇÕES -->
+        <table class="mt-2">
+          <tr>
+            <td rowspan="5" class="w-7/12 align-top">
+              <span class="official-label">Observações Gerais / Instruções de Entrega</span>
+              <div class="text-xs mt-1 whitespace-pre-line min-h-[68px]">${order.observacoes || 'Sem observações adicionais.'}</div>
+              <div class="mt-3 pt-2 border-t border-slate-300 grid grid-cols-2 gap-4 text-[10px] text-slate-600">
+                <div>
+                  <div class="border-b border-slate-400 h-6"></div>
+                  <div class="mt-0.5 font-semibold">Assinatura / Carimbo Comprador</div>
+                </div>
+                <div>
+                  <div class="border-b border-slate-400 h-6 flex items-end font-mono text-slate-800">MARCOS CERON BENETON (C83D)</div>
+                  <div class="mt-0.5 font-semibold">Representante Comercial Bemhes</div>
+                </div>
+              </div>
+            </td>
+            <td class="w-3/12 bg-slate-50 font-semibold text-right">Subtotal dos Produtos:</td>
+            <td class="w-2/12 text-right font-mono font-bold">${formatBRL(order.totais.subtotal)}</td>
+          </tr>
+          <tr>
+            <td class="bg-slate-50 font-semibold text-right">Total IPI:</td>
+            <td class="text-right font-mono font-semibold">${formatBRL(order.totais.totalIpi)}</td>
+          </tr>
+          <tr>
+            <td class="bg-slate-50 font-semibold text-right">ICMS / Subst. Tributária (${order.cliente.isentoIcms === 'SIM' ? 'Isento' : 'Calc.'}):</td>
+            <td class="text-right font-mono font-semibold">${formatBRL(order.totais.totalSt)}</td>
+          </tr>
+          <tr>
+            <td class="bg-slate-50 font-semibold text-right">Frete (Mín. + Estrada Vicinal):</td>
+            <td class="text-right font-mono font-semibold">${formatBRL(order.totais.totalFrete)}</td>
+          </tr>
+          <tr class="bg-slate-200">
+            <td class="font-extrabold text-right uppercase text-xs">TOTAL GERAL DO PEDIDO:</td>
+            <td class="text-right font-mono font-extrabold text-sm text-blue-950">${formatBRL(order.totais.totalNota)}</td>
+          </tr>
+        </table>
+      </div>
+    `;
+    }
+
+    // ---------------------------------------------------------------------
+    // 11. HISTÓRICO DE PEDIDOS (CONSULTAR, CARREGAR, EXCLUIR, EXPORTAR)
+    // ---------------------------------------------------------------------
+    function renderHistoryTable() {
+      const tbody = document.getElementById('history-tbody');
+      const query = (document.getElementById('hist-search').value || '').toLowerCase();
+      const statusFilter = document.getElementById('hist-status-filter').value;
+
+      const filtered = state.orders.filter(o => {
+        const matchStatus = !statusFilter || o.status === statusFilter;
+        const hay = `${o.numeroPedido} ${o.cliente.nome} ${o.cliente.cnpj} ${o.fatura.cidade}`.toLowerCase();
+        return matchStatus && hay.includes(query);
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="8" class="py-8 text-center text-slate-500">
+              Nenhum pedido encontrado. Salve um pedido na aba <strong>Novo Pedido</strong> para visualizá-lo aqui.
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(o => {
+        const badgeColors = {
+          'EMITIDO / ENVIADO': 'bg-blue-100 text-blue-800',
+          'FATURADO': 'bg-emerald-100 text-emerald-800',
+          'RASCUNHO': 'bg-amber-100 text-amber-800',
+          'CANCELADO': 'bg-rose-100 text-rose-800'
+        };
+        const badgeClass = badgeColors[o.status] || 'bg-slate-100 text-slate-800';
+
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="py-2.5 px-3 font-mono font-bold text-blue-950">#${o.numeroPedido}</td>
+            <td class="py-2.5 px-3 font-mono">${formatDateBR(o.dataPedido)}</td>
+            <td class="py-2.5 px-3 font-semibold text-slate-900">${o.cliente.nome}</td>
+            <td class="py-2.5 px-3 text-slate-600">${o.fatura.cidade || '—'}</td>
+            <td class="py-2.5 px-3 text-slate-600">${o.prazoPagamento}</td>
+            <td class="py-2.5 px-3">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${badgeClass}">${o.status}</span>
+            </td>
+            <td class="py-2.5 px-3 text-right font-mono font-bold text-emerald-700">${formatBRL(o.totais.totalNota)}</td>
+            <td class="py-2.5 px-3 text-center whitespace-nowrap space-x-1">
+              <button onclick="loadOrderIntoForm('${o.id}', true)" title="Visualizar / Imprimir Ficha" class="px-2 py-1 rounded bg-blue-900 hover:bg-blue-800 text-white text-[11px] font-semibold">
+                <i class="fa-solid fa-print"></i>
+              </button>
+              <button onclick="loadOrderIntoForm('${o.id}', false)" title="Editar Pedido" class="px-2 py-1 rounded bg-slate-200 hover:bg-slate-300 text-slate-800 text-[11px] font-semibold">
+                <i class="fa-solid fa-pen"></i>
+              </button>
+              <button onclick="deleteOrder('${o.id}')" title="Excluir Pedido" class="px-2 py-1 rounded bg-rose-100 hover:bg-rose-200 text-rose-700 text-[11px] font-semibold">
+                <i class="fa-solid fa-trash"></i>
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function loadOrderIntoForm(orderId, openPreview = false) {
+      const o = state.orders.find(ord => ord.id === orderId);
+      if (!o) return;
+
+      state.currentOrderId = o.id;
+      document.getElementById('ord-numero').value = o.numeroPedido;
+      document.getElementById('ord-data').value = o.dataPedido;
+      document.getElementById('ord-data-faturamento').value = o.dataFaturamento || o.dataPedido;
+      document.getElementById('ord-oc').value = o.ordemCompra || '';
+      document.getElementById('ord-tipo-uso').value = o.tipoUso || 'USO E CONSUMO PRÓPRIO';
+      document.getElementById('ord-prazo').value = o.prazoPagamento || '28 dias';
+      document.getElementById('ord-status').value = o.status || 'EMITIDO / ENVIADO';
+
+      document.getElementById('cli-codigo').value = o.cliente.codigo || '';
+      document.getElementById('cli-nome').value = o.cliente.nome || '';
+      document.getElementById('cli-cnpj').value = o.cliente.cnpj || '';
+      document.getElementById('cli-ie').value = o.cliente.ie || '';
+      document.getElementById('cli-cadpro').value = o.cliente.cadpro || '';
+      document.getElementById('cli-industria').value = o.cliente.codIndustria || '';
+      document.getElementById('cli-isento-icms').value = o.cliente.isentoIcms || 'NÃO';
+      document.getElementById('cli-estrada-terra').value = o.cliente.estradaTerra || 'NÃO';
+      document.getElementById('cli-comprador').value = o.cliente.comprador || '';
+      document.getElementById('cli-telefone').value = o.cliente.telefone || '';
+      document.getElementById('cli-email').value = o.cliente.email || '';
+
+      document.getElementById('fat-endereco').value = o.fatura?.endereco || '';
+      document.getElementById('fat-bairro').value = o.fatura?.bairro || '';
+      document.getElementById('fat-cidade').value = o.fatura?.cidade || '';
+      document.getElementById('fat-cep').value = o.fatura?.cep || '';
+
+      document.getElementById('chk-cobranca-mesmo').checked = false;
+      toggleMirrorSection('cobranca');
+      document.getElementById('cob-endereco').value = o.cobranca?.endereco || '';
+      document.getElementById('cob-bairro').value = o.cobranca?.bairro || '';
+      document.getElementById('cob-cidade').value = o.cobranca?.cidade || '';
+      document.getElementById('cob-cep').value = o.cobranca?.cep || '';
+
+      document.getElementById('chk-entrega-mesmo').checked = false;
+      toggleMirrorSection('entrega');
+      document.getElementById('ent-endereco').value = o.entrega?.endereco || '';
+      document.getElementById('ent-bairro').value = o.entrega?.bairro || '';
+      document.getElementById('ent-cidade').value = o.entrega?.cidade || '';
+      document.getElementById('ent-cep').value = o.entrega?.cep || '';
+
+      document.getElementById('ord-redespacho').value = o.redespacho || '';
+      document.getElementById('ord-observacoes').value = o.observacoes || '';
+
+      state.orderItems = JSON.parse(JSON.stringify(o.itens || []));
+      if (state.orderItems.length === 0) addOrderItemRow();
+
+      renderOrderItems();
+      syncHeaderBadges();
+      updateFiscalYear();
+      recalculateAll();
+
+      if (openPreview) {
+        switchTab('visualizacao');
+      } else {
+        switchTab('novo-pedido');
+        showToast(`Pedido #${o.numeroPedido} carregado para edição.`, 'info');
+      }
+    }
+
+    function deleteOrder(orderId) {
+      showConfirm('Excluir Pedido', 'Tem certeza que deseja excluir este pedido do histórico local?', () => {
+        state.orders = state.orders.filter(o => o.id !== orderId);
+        saveOrdersToStorage();
+        renderHistoryTable();
+        showToast('Pedido removido do histórico.', 'success');
+      });
+    }
+
+    // ---------------------------------------------------------------------
+    // 12. BASE DE CLIENTES & PRODUTOS (ABA 4)
+    // ---------------------------------------------------------------------
+    function renderBaseLists() {
+      document.getElementById('count-clientes').textContent = state.clients.length;
+      document.getElementById('count-produtos').textContent = state.products.length;
+
+      const qCli = (document.getElementById('search-base-clientes').value || '').toLowerCase();
+      const cliContainer = document.getElementById('base-clientes-list');
+      const filteredCli = state.clients.filter(c =>
+        `${c.codigo} ${c.nome} ${c.cnpj} ${c.fatura?.cidade}`.toLowerCase().includes(qCli)
+      );
+
+      cliContainer.innerHTML = filteredCli.map(c => `
+        <div class="p-3 rounded-lg border border-slate-200 hover:border-blue-400 bg-slate-50/70 transition flex items-start justify-between gap-2 text-xs">
+          <div>
+            <div class="font-bold text-slate-900">
+              <span class="font-mono text-blue-900">[${c.codigo || 'S/C'}]</span> ${c.nome}
+            </div>
+            <div class="text-slate-600 mt-0.5">
+              CNPJ/CPF: <span class="font-mono">${c.cnpj || '—'}</span> • ${c.fatura?.cidade || ''}
+            </div>
+            <div class="mt-1 flex flex-wrap gap-1.5">
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${c.isentoIcms === 'SIM' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'}">
+                Isento ICMS: ${c.isentoIcms}
+              </span>
+              ${c.cadpro ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-amber-100 text-amber-800">CADPRO: ${c.cadpro}</span>` : ''}
+              <span class="px-1.5 py-0.5 rounded text-[10px] bg-blue-100 text-blue-800">${c.codIndustria || 'Geral'}</span>
+            </div>
+          </div>
+          <button onclick="useClientFromBase('${c.codigo}')" class="px-2.5 py-1.5 rounded bg-blue-900 hover:bg-blue-800 text-white text-[11px] font-bold shrink-0">
+            Usar no Pedido
+          </button>
+        </div>
+      `).join('');
+
+      const qProd = (document.getElementById('search-base-produtos').value || '').toLowerCase();
+      const prodContainer = document.getElementById('base-produtos-list');
+      const filteredProd = state.products.filter(p =>
+        `${p.codigo} ${p.nome} ${p.ncm}`.toLowerCase().includes(qProd)
+      );
+
+      prodContainer.innerHTML = filteredProd.map(p => `
+        <div class="p-3 rounded-lg border border-slate-200 bg-slate-50/70 text-xs">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-slate-900"><span class="font-mono text-emerald-800">${p.codigo}</span> — ${p.nome}</span>
+            <span class="font-mono text-[10px] text-slate-500">NCM: ${p.ncm || '—'}</span>
+          </div>
+          <div class="text-slate-600 mt-1">
+            Emb: <strong>${p.embalagens.map(e => e.label).join(', ')}</strong>
+          </div>
+          <div class="mt-1 flex flex-wrap items-center justify-between gap-2">
+            <div class="font-mono text-[11px] text-slate-700">
+              Tabelas: ${p.precos.map((pr, i) => `<span class="bg-white border border-slate-200 px-1 rounded">T${i+1}: R$${formatNumber(pr)}</span>`).join(' ')}
+            </div>
+            <div class="font-mono text-[10px] font-bold text-blue-900">
+              IPI ${formatNumber(p.ipi)}% | ICMS ${formatNumber(p.icms, 2)}%
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function useClientFromBase(codigo) {
+      switchTab('novo-pedido');
+      document.getElementById('client-selector').value = codigo;
+      onSelectClient(codigo);
+    }
+
+    function toggleQuickClientForm() {
+      document.getElementById('quick-client-form').classList.toggle('hidden');
+    }
+
+    function saveNewClient() {
+      const nome = document.getElementById('new-cli-nome').value.trim();
+      if (!nome) {
+        showToast('Informe a Razão Social / Nome do cliente.', 'warning');
+        return;
+      }
+      const newCli = {
+        codigo: document.getElementById('new-cli-cod').value.trim() || String(Math.floor(203000 + Math.random() * 9000)),
+        nome: nome.toUpperCase(),
+        cnpj: document.getElementById('new-cli-cnpj').value.trim(),
+        ie: document.getElementById('new-cli-ie').value.trim() || 'ISENTO',
+        cadpro: document.getElementById('new-cli-cadpro').value.trim(),
+        codIndustria: document.getElementById('new-cli-ind').value.trim(),
+        isentoIcms: document.getElementById('new-cli-isento').value,
+        estradaTerra: 'NÃO',
+        fatura: {
+          endereco: document.getElementById('new-cli-end').value.trim().toUpperCase(),
+          bairro: document.getElementById('new-cli-bairro').value.trim().toUpperCase(),
+          cidade: document.getElementById('new-cli-cidade').value.trim().toUpperCase(),
+          cep: document.getElementById('new-cli-cep').value.trim()
+        },
+        cobranca: {
+          endereco: document.getElementById('new-cli-end').value.trim().toUpperCase(),
+          bairro: document.getElementById('new-cli-bairro').value.trim().toUpperCase(),
+          cidade: document.getElementById('new-cli-cidade').value.trim().toUpperCase(),
+          cep: document.getElementById('new-cli-cep').value.trim()
+        },
+        entrega: {
+          endereco: document.getElementById('new-cli-end').value.trim().toUpperCase(),
+          bairro: document.getElementById('new-cli-bairro').value.trim().toUpperCase(),
+          cidade: document.getElementById('new-cli-cidade').value.trim().toUpperCase(),
+          cep: document.getElementById('new-cli-cep').value.trim()
+        },
+        comprador: document.getElementById('new-cli-comp').value.trim().toUpperCase(),
+        telefone: '',
+        email: ''
+      };
+
+      state.clients.push(newCli);
+      saveClientsToStorage();
+      populateClientSelector();
+      renderBaseLists();
+      toggleQuickClientForm();
+      showToast(`Cliente "${newCli.nome}" adicionado à base!`, 'success');
+    }
+
+    function toggleQuickProductForm() {
+      document.getElementById('quick-product-form').classList.toggle('hidden');
+    }
+
+    function saveNewProduct() {
+      const codigo = document.getElementById('new-prod-cod').value.trim();
+      const nome = document.getElementById('new-prod-nome').value.trim();
+      if (!codigo || !nome) {
+        showToast('Informe o Código e o Nome do produto.', 'warning');
+        return;
+      }
+
+      const embRaw = document.getElementById('new-prod-emb').value.trim() || '20 lts';
+      const embalagens = embRaw.split(',').map(str => {
+        const clean = str.trim();
+        const numMatch = clean.match(/(\d+)/);
+        return { label: clean, fator: numMatch ? parseInt(numMatch[1], 10) : 1 };
+      });
+
+      const precosRaw = document.getElementById('new-prod-precos').value.trim() || '50.00';
+      const precos = precosRaw.split(',').map(v => parseFloat(v.trim().replace(',', '.')) || 0);
+
+      const catId = parseInt(document.getElementById('new-prod-cat').value, 10) || 1;
+      const catObj = TAX_CATEGORIES.find(c => c.id === catId) || TAX_CATEGORIES[0];
+
+      const newProd = {
+        codigo,
+        nome: nome.toUpperCase(),
+        ncm: document.getElementById('new-prod-ncm').value.trim(),
+        unidade: 'LT',
+        embalagens,
+        precos,
+        ipi: catObj.ipi,
+        icms: catObj.icms,
+        categoria: catObj.id
+      };
+
+      state.products.push(newProd);
+      saveProductsToStorage();
+      renderOrderItems();
+      renderBaseLists();
+      toggleQuickProductForm();
+      showToast(`Produto "${newProd.codigo} - ${newProd.nome}" adicionado!`, 'success');
+    }
+
+    // ---------------------------------------------------------------------
+    // 13. COMPARTILHAMENTO (WHATSAPP, E-MAIL) & EXPORTAÇÃO CSV
+    // ---------------------------------------------------------------------
+    function shareWhatsApp() {
+      const o = collectCurrentOrderData();
+      const itensTxt = o.itens.map((it, idx) =>
+        `${idx + 1}. *${it.codigo} - ${it.descricao}* (${it.embLabel} x ${it.qtdEmb} = ${it.qtdTotal} un) — ${formatBRL(it.subtotal)}`
+      ).join('\n');
+
+      const msg = [
+        `*BEMHES REPRESENTAÇÃO — PEDIDO #${o.numeroPedido}*`,
+        `Data: ${formatDateBR(o.dataPedido)} | Prazo: ${o.prazoPagamento}`,
+        `Cliente: *${o.cliente.nome}* (Cód: ${o.cliente.codigo || 'N/A'})`,
+        `CNPJ/CPF: ${o.cliente.cnpj || '-'} | Cidade: ${o.fatura.cidade || '-'}`,
+        `--------------------------------`,
+        `*ITENS DO PEDIDO:*`,
+        itensTxt,
+        `--------------------------------`,
+        `Subtotal: ${formatBRL(o.totais.subtotal)}`,
+        `IPI: ${formatBRL(o.totais.totalIpi)} | ICMS/ST: ${formatBRL(o.totais.totalSt)}`,
+        `Frete: ${formatBRL(o.totais.totalFrete)}`,
+        `*TOTAL GERAL: ${formatBRL(o.totais.totalNota)}*`
+      ].join('\n');
+
+      const url = `https://wa.me/?text=${encodeURIComponent(msg)}`;
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
+
+    function shareEmail() {
+      const o = collectCurrentOrderData();
+      const subject = `Pedido Bemhes #${o.numeroPedido} - ${o.cliente.nome}`;
+      const body = [
+        `Prezado(a),`,
+        ``,
+        `Segue resumo do Pedido #${o.numeroPedido} emitido via Portal BEMHES 2027:`,
+        `Cliente: ${o.cliente.nome} (${o.cliente.cnpj})`,
+        `Data: ${formatDateBR(o.dataPedido)} | Condição: ${o.prazoPagamento}`,
+        `Total Produtos: ${formatBRL(o.totais.subtotal)}`,
+        `Total IPI: ${formatBRL(o.totais.totalIpi)}`,
+        `Total ICMS-ST: ${formatBRL(o.totais.totalSt)}`,
+        `Frete: ${formatBRL(o.totais.totalFrete)}`,
+        `TOTAL GERAL: ${formatBRL(o.totais.totalNota)}`,
+        ``,
+        `Atenciosamente,`,
+        `MARCOS CERON BENETON (C83D) - Bemhes Representação`
+      ].join('\n');
+
+      window.location.href = `mailto:${o.cliente.email || ''}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    }
+
+    function downloadCSVFile(filename, csvContent) {
+      const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function exportCurrentOrderCSV() {
+      const o = collectCurrentOrderData();
+      const header = [
+        'NUMERO_PEDIDO', 'DATA_PEDIDO', 'ANO_FISCAL', 'COD_CLIENTE', 'NOME_CLIENTE', 'CNPJ_CPF',
+        'ISENTO_ICMS', 'TIPO_USO', 'PRAZO_PAGAMENTO', 'COD_PRODUTO', 'DESCRICAO_PRODUTO',
+        'EMBALAGEM', 'QTD_EMB', 'QTD_TOTAL', 'VALOR_UNITARIO', 'IPI_PERC', 'ICMS_PERC',
+        'SUBTOTAL_ITEM', 'FRETE_PEDIDO', 'TOTAL_NOTA'
+      ].join(';');
+
+      const lines = o.itens.map(it => [
+        o.numeroPedido,
+        formatDateBR(o.dataPedido),
+        o.anoFiscal,
+        o.cliente.codigo,
+        `"${o.cliente.nome}"`,
+        o.cliente.cnpj,
+        o.cliente.isentoIcms,
+        o.tipoUso,
+        o.prazoPagamento,
+        it.codigo,
+        `"${it.descricao}"`,
+        it.embLabel,
+        it.qtdEmb,
+        it.qtdTotal,
+        formatNumber(it.valorUnitario, 2),
+        formatNumber(it.ipi, 2),
+        formatNumber(it.icms, 4),
+        formatNumber(it.subtotal, 2),
+        formatNumber(o.totais.totalFrete, 2),
+        formatNumber(o.totais.totalNota, 2)
+      ].join(';'));
+
+      downloadCSVFile(`Pedido_${o.numeroPedido}_${o.cliente.nome.replace(/[^a-zA-Z0-9]/g, '_')}.csv`, [header, ...lines].join('\n'));
+      showToast('Arquivo CSV exportado no padrão FATURAMENTO BEMHES 2027!', 'success');
+    }
+
+    function exportAllOrdersCSV() {
+      if (state.orders.length === 0) {
+        showToast('Não há pedidos salvos para exportar.', 'warning');
+        return;
+      }
+      const header = [
+        'NUMERO_PEDIDO', 'DATA_PEDIDO', 'ANO_FISCAL', 'COD_CLIENTE', 'NOME_CLIENTE', 'CNPJ_CPF',
+        'CIDADE_UF', 'PRAZO', 'STATUS', 'SUBTOTAL', 'TOTAL_IPI', 'TOTAL_ST', 'FRETE', 'TOTAL_NOTA'
+      ].join(';');
+
+      const lines = state.orders.map(o => [
+        o.numeroPedido,
+        formatDateBR(o.dataPedido),
+        o.anoFiscal,
+        o.cliente.codigo,
+        `"${o.cliente.nome}"`,
+        o.cliente.cnpj,
+        `"${o.fatura.cidade}"`,
+        o.prazoPagamento,
+        o.status,
+        formatNumber(o.totais.subtotal, 2),
+        formatNumber(o.totais.totalIpi, 2),
+        formatNumber(o.totais.totalSt, 2),
+        formatNumber(o.totais.totalFrete, 2),
+        formatNumber(o.totais.totalNota, 2)
+      ].join(';'));
+
+      downloadCSVFile(`FATURAMENTO_BEMHES_2027_HISTORICO.csv`, [header, ...lines].join('\n'));
+      showToast('Histórico exportado para CSV com sucesso!', 'success');
+    }
+
+    // ---------------------------------------------------------------------
+    // 14. INTEGRAÇÃO GOOGLE SHEETS / APPS SCRIPT
+    // ---------------------------------------------------------------------
+    function updateSyncStatusUI() {
+      const dot = document.getElementById('sync-dot');
+      const txt = document.getElementById('sync-status-text');
+      if (state.gasUrl) {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+        txt.textContent = 'Conectado ao Apps Script';
+      } else {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400';
+        txt.textContent = 'Modo Local (Configurar)';
+      }
+    }
+
+    function saveGasUrl() {
+      const url = document.getElementById('gas-webapp-url').value.trim();
+      state.gasUrl = url;
+      localStorage.setItem(STORAGE_KEYS.GAS_URL, url);
+      updateSyncStatusUI();
+      showToast(url ? 'URL do Google Apps Script salva!' : 'URL removida. Operando em modo local.', 'success');
+    }
+
+    async function sendToGoogleSheets() {
+      if (!state.gasUrl) {
+        showToast('Configure primeiro a URL do Google Apps Script na aba "Integração Google Sheets".', 'warning');
+        switchTab('integracao');
+        return;
+      }
+
+      const o = saveOrder(true);
+      if (!o) return;
+
+      const payload = {
+        numeroPedido: o.numeroPedido,
+        dataPedido: formatDateBR(o.dataPedido),
+        dataFaturamento: formatDateBR(o.dataFaturamento),
+        anoFiscal: o.anoFiscal,
+        codigoCliente: o.cliente.codigo,
+        nomeCliente: o.cliente.nome,
+        cnpj: o.cliente.cnpj,
+        ie: o.cliente.ie,
+        cadpro: o.cliente.cadpro,
+        isentoIcms: o.cliente.isentoIcms,
+        tipoUso: o.tipoUso,
+        ordemCompra: o.ordemCompra,
+        prazoPagamento: o.prazoPagamento,
+        subtotal: o.totais.subtotal,
+        totalIpi: o.totais.totalIpi,
+        totalSt: o.totais.totalSt,
+        totalFrete: o.totais.totalFrete,
+        totalNota: o.totais.totalNota,
+        status: o.status,
+        observacoes: o.observacoes,
+        itens: o.itens
+      };
+
+      try {
+        showToast('Enviando pedido para a planilha Google Sheets...', 'info');
+        await fetch(state.gasUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        showToast(`Pedido #${o.numeroPedido} transmitido ao Google Sheets!`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Falha na comunicação com o Apps Script. Verifique a URL.', 'error');
+      }
+    }
+
+    async function syncFromGoogleSheets() {
+      if (!state.gasUrl) {
+        showToast('Informe a URL do Google Apps Script primeiro.', 'warning');
+        return;
+      }
+      try {
+        showToast('Testando conexão com Google Sheets...', 'info');
+        const res = await fetch(state.gasUrl);
+        const data = await res.json();
+        showToast(`Conexão ativa! Registros na planilha: ${data.totalPedidosPlanilha ?? 'OK'}`, 'success');
+      } catch (err) {
+        showToast('Não foi possível ler o retorno JSON (verifique permissões "Qualquer pessoa").', 'warning');
+      }
+    }
+
+    function copyAppsScriptCode() {
+      const code = document.getElementById('gas-code-block').textContent;
+      const ta = document.createElement('textarea');
+      ta.value = code;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      showToast('Código Google Apps Script copiado para a área de transferência!', 'success');
+    }
+
+    // ---------------------------------------------------------------------
+    // 15. INICIALIZAÇÃO DO SISTEMA
+    // ---------------------------------------------------------------------
+    window.addEventListener('DOMContentLoaded', () => {
+      loadState();
+
+      // Popula Prazos de Pagamento
+      const prazoSel = document.getElementById('ord-prazo');
+      PRAZOS_PAGAMENTO.forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p;
+        opt.textContent = p;
+        if (p === '28 dias') opt.selected = true;
+        prazoSel.appendChild(opt);
+      });
+
+      // Popula Categorias de Impostos na Aba Cadastros
+      const catSel = document.getElementById('new-prod-cat');
+      const catGrid = document.getElementById('tax-categories-grid');
+      TAX_CATEGORIES.forEach(c => {
+        const opt = document.createElement('option');
+        opt.value = c.id;
+        opt.textContent = c.label;
+        catSel.appendChild(opt);
+
+        const card = document.createElement('div');
+        card.className = 'p-2.5 rounded-lg border border-slate-200 bg-slate-50';
+        card.innerHTML = `
+          <div class="font-bold text-blue-950">Categoria ${c.id}</div>
+          <div class="font-mono text-[11px] text-slate-700 mt-0.5">IPI: <strong>${formatNumber(c.ipi)}%</strong></div>
+          <div class="font-mono text-[11px] text-slate-700">ICMS: <strong>${formatNumber(c.icms, 4)}%</strong></div>
+        `;
+        catGrid.appendChild(card);
+      });
+
+      populateClientSelector();
+      document.getElementById('gas-webapp-url').value = state.gasUrl;
+      updateSyncStatusUI();
+      saveOrdersToStorage();
+
+      // Inicializa formulário em branco pronto para o próximo pedido
+      resetOrderForm(false);
+    });
+  </script>
+</body>
+</html>
